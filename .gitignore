@@ -3,6 +3,8 @@
 
 # Third-party match/player data: never commit (public repo, licensing)
 *.csv
+# ...except the small synthetic football-data.co.uk fixture the tests read (made-up clubs).
+!/core/tests/fixtures/football-data/**/*.csv
 
 # Local env and secrets
 .env

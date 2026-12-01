@@ -30,6 +30,20 @@ _INCIDENT_HINTS = {
     "FPL-HTTP": "FPL answered with an unexpected status.",
     "FPL-BAD-DATA": "FPL answered without the fields we need.",
     "JOB-ERROR": "Unexpected error; see the logs.",
+    # football-data.co.uk (the odds job): failures are told after 2 days in a row.
+    "ODDS-403": (
+        "football-data.co.uk refused access (403). Not retried; the last team ratings stay in use."
+    ),
+    "ODDS-DOWN": (
+        "football-data.co.uk kept failing (429/5xx) after 5 tries; the last team ratings stay "
+        "in use."
+    ),
+    "ODDS-HTTP": (
+        "football-data.co.uk answered with an unexpected status; the last team ratings stay in use."
+    ),
+    "ODDS-BAD-DATA": (
+        "The football-data.co.uk CSV lacks the columns we need; the last team ratings stay in use."
+    ),
 }
 
 

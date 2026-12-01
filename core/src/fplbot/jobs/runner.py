@@ -1,9 +1,10 @@
 """Runs jobs and reports their outcome to the owner.
 
 A job is an async function given an ``FplSource`` at the job's priority. A job that raises
-``FplError`` (or anything else) has failed: the error ends the run, so after a 403 the job does
-no more FPL requests until its next scheduled run. Outcomes go to ``OwnerAlerts``, which decides
-whether the owner is told. Logs carry the job name and fixed code only.
+``SourceError`` (``FplError`` or a football-data.co.uk error) or anything else has failed: the
+error ends the run, so after a 403 the job does no more requests until its next scheduled run.
+Outcomes go to ``OwnerAlerts``, which decides whether the owner is told. Logs carry the job
+name and fixed code only.
 """
 
 import asyncio
@@ -13,14 +14,8 @@ from datetime import timedelta
 
 from fplbot.clock import Clock
 from fplbot.delivery.owner_alerts import OwnerAlerts
-from fplbot.sources.fpl import (
-    FplBlocked,
-    FplError,
-    FplSource,
-    FplUpdating,
-    NewSeasonWaiting,
-    Priority,
-)
+from fplbot.sources.fpl import FplSource, FplUpdating, NewSeasonWaiting, Priority
+from fplbot.sources.polite import SourceError
 
 log = logging.getLogger(__name__)
 
@@ -81,9 +76,9 @@ class JobRunner:
             # Not a failure: the owner already has the new-season checklist.
             log.info("job %s stopped: a new season waits for /rollover", name)
             return False
-        except FplError as error:
+        except SourceError as error:  # FPL or football-data.co.uk
             log.warning("job %s failed: %s", name, error.code)
-            await self._alerts.job_failed(name, error.code, urgent=isinstance(error, FplBlocked))
+            await self._alerts.job_failed(name, error.code, urgent=error.urgent)
             return False
         except Exception as error:
             log.error("job %s failed: %s", name, type(error).__name__)
