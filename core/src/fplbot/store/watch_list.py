@@ -1,8 +1,9 @@
 """Watch lists: the Footballers each Member is thinking of buying (ticket 29).
 
 Rows hold FPL element ids, which FPL renumbers every season, so every read and write is scoped to
-the season of ``now``: last season's rows are simply not seen. Rows go with the Member on
-``/leave`` through the ``ON DELETE CASCADE`` foreign key to ``members.id``.
+the season of ``now``: last season's rows are simply not seen. Rows are keyed on the Member
+number (``members.id``), never the chat ID, and go with the Member on ``/leave`` through the
+``ON DELETE CASCADE`` foreign key.
 """
 
 from datetime import datetime
@@ -27,23 +28,25 @@ class WatchListStore:
     def __init__(self, engine: AsyncEngine) -> None:
         self._sessions = async_sessionmaker(engine, expire_on_commit=False)
 
-    async def footballer_ids(self, chat_id: int, now: datetime) -> list[int]:
+    async def footballer_ids(self, member_number: int, now: datetime) -> list[int]:
         """The Member's Watch list this season, oldest first."""
         async with self._sessions() as session:
             ids = await session.scalars(
                 select(WatchedFootballer.footballer_id)
-                .join(Member, Member.id == WatchedFootballer.member_id)
-                .where(Member.chat_id == chat_id, WatchedFootballer.season == season_of(now))
+                .where(
+                    WatchedFootballer.member_id == member_number,
+                    WatchedFootballer.season == season_of(now),
+                )
                 .order_by(WatchedFootballer.id)
             )
             return list(ids)
 
-    async def add(self, chat_id: int, footballer_id: int, now: datetime) -> Added:
+    async def add(self, member_number: int, footballer_id: int, now: datetime) -> Added:
         season = season_of(now)
         async with self._sessions.begin() as session:
             # Locking the Member row serialises adds, so the limit holds.
             member_id = await session.scalar(
-                select(Member.id).where(Member.chat_id == chat_id).with_for_update()
+                select(Member.id).where(Member.id == member_number).with_for_update()
             )
             if member_id is None:  # left meanwhile: nothing to add to
                 return Added.FULL
@@ -67,12 +70,11 @@ class WatchListStore:
             )
             return Added.ADDED
 
-    async def remove(self, chat_id: int, footballer_id: int, now: datetime) -> None:
+    async def remove(self, member_number: int, footballer_id: int, now: datetime) -> None:
         async with self._sessions.begin() as session:
             await session.execute(
                 delete(WatchedFootballer).where(
-                    WatchedFootballer.member_id
-                    == select(Member.id).where(Member.chat_id == chat_id).scalar_subquery(),
+                    WatchedFootballer.member_id == member_number,
                     WatchedFootballer.season == season_of(now),
                     WatchedFootballer.footballer_id == footballer_id,
                 )
