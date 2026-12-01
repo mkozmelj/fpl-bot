@@ -35,6 +35,7 @@ from fplbot.jobs.member_backup import (
     MEMBER_BACKUP_JOB,
     MemberBackup,
 )
+from fplbot.jobs.odds import OddsJob
 from fplbot.jobs.post_deadline import REFERENCE_JOB, PostDeadline
 from fplbot.jobs.price_alert import PriceAlerts
 from fplbot.jobs.price_archive import PriceArchive
@@ -47,9 +48,15 @@ from fplbot.jobs.storage_check import (
     STORAGE_CHECK_JOB,
     StorageCheck,
 )
-from fplbot.sources.fake import DEFAULT_FIXTURES_DIR, FakeFplTransport
+from fplbot.sources.fake import (
+    DEFAULT_FIXTURES_DIR,
+    FakeFootballDataTransport,
+    FakeFplTransport,
+)
+from fplbot.sources.football_data import FOOTBALL_DATA_POLITENESS, FootballDataSource
 from fplbot.sources.fpl import FplSource, FplTransport, PoliteFplClient, Priority
-from fplbot.sources.live import HttpxFplTransport
+from fplbot.sources.live import FOOTBALL_DATA, HttpxTransport
+from fplbot.sources.polite import PoliteClient, Transport
 from fplbot.store.completions import CompletionStore
 from fplbot.store.db import create_engine
 from fplbot.store.elite import EliteStore
@@ -64,6 +71,7 @@ from fplbot.store.reference import ReferenceStore
 from fplbot.store.rivals import RivalPicksStore
 from fplbot.store.seasons import Seasons
 from fplbot.store.squads import SquadStore
+from fplbot.store.team_strength import TeamStrengthStore
 from fplbot.store.usage import DatabaseUsage
 from fplbot.store.watch_list import WatchListStore
 
@@ -80,6 +88,7 @@ class FplBotApp:
         *,
         clock: Clock | None = None,
         fpl_transport: FplTransport | None = None,
+        football_data_transport: Transport | None = None,
         telegram_request: BaseRequest | None = None,
         heartbeat_pinger: Pinger | None = None,
         elite_design: EliteDesign | None = ELITE_DESIGN,
@@ -106,9 +115,11 @@ class FplBotApp:
 
         # The current season, and a new one waiting for the owner's /rollover (ticket 40).
         self.seasons = Seasons(self.engine, self.clock, new_season_seen)
-        self._live_fpl: HttpxFplTransport | None = None
+        self._live_transports: list[HttpxTransport] = []
         if fpl_transport is None:
             fpl_transport = self._fpl_transport_for(config)
+        if football_data_transport is None:
+            football_data_transport = self._football_data_transport_for(config)
         # Every FPL request in the process goes through this one client (one rate limit).
         self.fpl = FplSource(PoliteFplClient(fpl_transport, self.clock))
         # Every bootstrap-static passes the season guard: no new-season data under an old key.
@@ -124,6 +135,8 @@ class FplBotApp:
         self.footballer_stats_store = FootballerStatsStore(self.engine)
         # Elite ownership aggregates, for the Elite gap (ticket 34).
         self.elite_store = EliteStore(self.engine)
+        # Team ratings and per-fixture expected goals, for the xP model (ticket 46).
+        self.team_strength = TeamStrengthStore(self.engine)
 
         def on_team_linked(member_number: int, team_id: int) -> None:
             job = backfill_member(
@@ -282,6 +295,19 @@ class FplBotApp:
         )
         self.scheduler.add(self.gameweek_final.plan)
         self.scheduler.add(self.price_alerts.plan)
+        # football-data.co.uk at 06:00 UK, then team strength (ticket 46). Its own client: a
+        # different host, so its own rate limit.
+        self.odds = OddsJob(
+            clock=self.clock,
+            football_data=FootballDataSource(
+                PoliteClient(football_data_transport, self.clock, FOOTBALL_DATA_POLITENESS)
+            ),
+            reference=self.reference,
+            stats=self.footballer_stats_store,
+            team_strength=self.team_strength,
+            completions=self.completions,
+        )
+        self.scheduler.add(self.odds.plan)
         self.scheduler.add(self.price_archive.plan)
         self.scheduler.add(
             daily(MEMBER_BACKUP_JOB, self.member_backup.run, MEMBER_BACKUP_AT, UK_ZONE)
@@ -313,8 +339,14 @@ class FplBotApp:
     def _fpl_transport_for(self, config: Config) -> FplTransport:
         if config.fpl_source == "fake":
             return FakeFplTransport(config.fpl_fixtures_dir or DEFAULT_FIXTURES_DIR, self.clock)
-        self._live_fpl = HttpxFplTransport()
-        return self._live_fpl
+        self._live_transports.append(live := HttpxTransport())
+        return live
+
+    def _football_data_transport_for(self, config: Config) -> Transport:
+        if config.fpl_source == "fake":  # recorded sources only, for both
+            return FakeFootballDataTransport(clock=self.clock)
+        self._live_transports.append(live := HttpxTransport(FOOTBALL_DATA))
+        return live
 
     async def __aenter__(self) -> Self:
         await self.telegram.initialize()
@@ -343,8 +375,8 @@ class FplBotApp:
             await self.telegram.stop()
         await self.telegram.shutdown()
         await self.engine.dispose()
-        if self._live_fpl is not None:
-            await self._live_fpl.aclose()
+        for live in self._live_transports:
+            await live.aclose()
         if self._http_pinger is not None:
             await self._http_pinger.aclose()
 

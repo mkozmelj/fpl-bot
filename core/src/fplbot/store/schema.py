@@ -541,6 +541,53 @@ class FootballerNews(Base):
     chance_of_playing_next_round: Mapped[int | None] = mapped_column(SmallInteger)
 
 
+# --- Team strength (ticket 46): derived from football-data.co.uk, never raw CSV rows ---
+# Written by ``store/team_strength.py``; the latest run of a season is the one in use.
+
+
+class TeamStrengthRun(Base):
+    """One daily rating run: the league's base goal rate, the global home advantage (log
+    ratio of home to away goals) and how many played matches it used."""
+
+    __tablename__ = "team_strength_runs"
+    __table_args__ = (Index("ix_team_strength_runs_season", "season", "id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    base: Mapped[float] = mapped_column(Float)
+    home_advantage: Mapped[float] = mapped_column(Float)
+    matches: Mapped[int] = mapped_column(Integer)
+
+
+class TeamRating(Base):
+    """A club's attack and defence (logs, 0 = league average, higher is stronger) in a run."""
+
+    __tablename__ = "team_ratings"
+
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("team_strength_runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    club_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    season: Mapped[str] = mapped_column(String(7))
+    attack: Mapped[float] = mapped_column(Float)
+    defence: Mapped[float] = mapped_column(Float)
+
+
+class FixtureExpectedGoals(Base):
+    """The goals each side of an FPL fixture is expected to score, in a run."""
+
+    __tablename__ = "fixture_expected_goals"
+
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("team_strength_runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    fixture_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    season: Mapped[str] = mapped_column(String(7))
+    home_expected_goals: Mapped[float] = mapped_column(Float)
+    away_expected_goals: Mapped[float] = mapped_column(Float)
+
+
 # --- Seasons (ticket 40): the current season, and a new one waiting for /rollover ---
 
 

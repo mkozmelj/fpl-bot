@@ -19,12 +19,15 @@ core/
     sources/                     FPL adapter: fpl/ (import from fplbot.sources.fpl):
                                  source.py FplSource -> client.py PoliteFplClient ->
                                  FplTransport; parse.py (endpoint JSON -> data.py types);
-                                 limiter.py (shared 1 req/s, Priority),
+                                 polite.py (PoliteClient: one per host, own 1 req/s limit),
+                                 football_data.py (football-data.co.uk season CSV),
+                                 limiter.py (1 req/s, Priority),
                                  live.py (httpx), fake.py (recorded fixtures)
     store/                       schema.py, migrations/ (Alembic), members.py, seasons.py, db.py
     prediction/                  the xP model, pure (no database, clock or network):
                                  snapshot.py (inputs, Scout overrides), xp_model.py (Core),
                                  baseline.py, minutes.py, scoring.py (season rules),
+                                 team_ratings.py (team strength, per-fixture expected goals),
                                  settings.py (every tunable), xp_table.py (output)
     optimisation/                Phase 3, empty
     advice/                      pure decisions (Gaps, Rivals, Price alert)
@@ -41,6 +44,7 @@ core/
                                  followed_leagues.py (Followed-league recompute),
                                  gameweek_final.py (gw-final job),
                                  rival_picks.py, footballer_stats.py (Rival gap data),
+                                 odds.py (06:00 UK football-data.co.uk fetch, team strength),
                                  elite.py (Elite sampler: top 10k + 100k cohorts, samples)
                                  price_alert.py, price_archive.py (price snapshots,
                                  Price-change archive, news log), member_backup.py,
@@ -110,6 +114,7 @@ python-telegram-bot `Application`, real Postgres) with three fakes swapped in at
 | `FakeClock` | `SystemClock` | `await bot.advance(timedelta(hours=49))` |
 | `FakeTelegram` | PTB's HTTP request layer | `chat.replies`, `chat.last_reply`, `bot.telegram.calls` |
 | `FakeFplTransport` | the live FPL HTTP transport | `bot.fpl.respond(path, FplResponse(403))`, `bot.fpl.requested_paths`, `bot.fpl.requests` (time, path, headers) |
+| `FakeFootballDataTransport` | the live football-data.co.uk transport | `bot.football_data.respond("mmz4281/2627/E0.csv", ...)`, `bot.football_data.requests` |
 
 ```python
 async def test_example(bot: BotHarness) -> None:
@@ -186,6 +191,11 @@ Linking a team starts the join backfill as a background job at routine priority,
 needs the Member's Squad lets time pass first (`await bot.advance(timedelta(minutes=1))`).
 
 Fixtures are small and synthetic (made-up clubs and Footballers). Never commit real FPL data.
+
+`tests/fixtures/football-data/mmz4281/2627/E0.csv` is a synthetic season CSV for the odds job
+(ticket 46), in football-data.co.uk's columns, with the fixture clubs plus one FPL doesn't know.
+`*.csv` is git-ignored except under that directory: never commit a real football-data.co.uk
+file. `FPL_SOURCE=fake` serves it in place of football-data.co.uk too.
 
 ## Migrations
 
