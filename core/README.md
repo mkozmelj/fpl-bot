@@ -27,6 +27,7 @@ core/
     prediction/                  the xP model, pure (no database, clock or network):
                                  snapshot.py (inputs, Scout overrides), xp_model.py (Core),
                                  baseline.py, minutes.py, scoring.py (season rules),
+                                 team_ratings.py (team strength, per-fixture expected goals),
                                  settings.py (every tunable), xp_table.py (output)
     optimisation/                Phase 3, empty
     advice/                      pure decisions (Gaps, Rivals, Price alert)

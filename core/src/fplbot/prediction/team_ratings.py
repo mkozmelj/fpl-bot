@@ -23,35 +23,10 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
+from fplbot.prediction.settings import DEFAULT_RATING_SETTINGS, RatingSettings
+
 # Draws and wins beyond this many goals a side are negligible for the odds conversion.
 _MAX_GOALS = 12
-
-
-@dataclass(frozen=True)
-class RatingSettings:
-    """Tunables (the backtest, ticket 48, tunes them; these defaults are untuned)."""
-
-    # The league's goals per club per match before any evidence, and the home/away split.
-    prior_home_goals: float = 1.5
-    prior_away_goals: float = 1.2
-    # Total goals assumed when the odds have no over/under 2.5 price.
-    default_total_goals: float = 2.7
-    # How much each signal counts in a side's target goals.
-    goals_weight: float = 1.0
-    odds_weight: float = 2.0
-    match_xg_weight: float = 1.5
-    fpl_xg_weight: float = 1.5
-    # A match this many days old counts half as much as one played today.
-    half_life_days: float = 120.0
-    # Pseudo-matches pulling each club's ratings toward average, and the home advantage and
-    # league mean toward their priors.
-    club_prior_matches: float = 3.0
-    home_prior_matches: float = 20.0
-    base_prior_matches: float = 10.0
-    iterations: int = 200
-
-
-DEFAULT_RATING_SETTINGS = RatingSettings()
 
 
 @dataclass(frozen=True)
