@@ -144,6 +144,20 @@ def _reference(data: dict[str, Any]) -> FplReference:
                 club=club_names.get(int(element["team"]), "?"),
                 position=_POSITIONS[int(element["element_type"])],
                 now_cost=int(element["now_cost"]),
+                code=_optional_int(element.get("code")),
+                status=str(element.get("status") or "a"),
+                chance_of_playing_this_round=_optional_int(
+                    element.get("chance_of_playing_this_round")
+                ),
+                chance_of_playing_next_round=_optional_int(
+                    element.get("chance_of_playing_next_round")
+                ),
+                ep_next=_optional_float(element.get("ep_next")),
+                penalties_order=_optional_int(element.get("penalties_order")),
+                direct_freekicks_order=_optional_int(element.get("direct_freekicks_order")),
+                corners_and_indirect_freekicks_order=_optional_int(
+                    element.get("corners_and_indirect_freekicks_order")
+                ),
             )
             for element in data["elements"]
         ),
@@ -271,6 +285,12 @@ def _live(data: dict[str, Any]) -> tuple[FplLiveFootballer, ...]:
                 expected_goals=_optional_float(stats.get("expected_goals")),
                 expected_assists=_optional_float(stats.get("expected_assists")),
                 expected_goals_conceded=_optional_float(stats.get("expected_goals_conceded")),
+                defensive_contribution=_optional_int(stats.get("defensive_contribution")),
+                yellow_cards=_optional_int(stats.get("yellow_cards")),
+                red_cards=_optional_int(stats.get("red_cards")),
+                own_goals=_optional_int(stats.get("own_goals")),
+                penalties_missed=_optional_int(stats.get("penalties_missed")),
+                penalties_saved=_optional_int(stats.get("penalties_saved")),
             )
         )
     return tuple(footballers)

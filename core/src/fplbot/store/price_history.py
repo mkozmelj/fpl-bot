@@ -5,7 +5,7 @@ leaves it). Every write is idempotent, so a re-run job changes nothing.
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from enum import StrEnum
 
@@ -70,26 +70,40 @@ class PriceHistoryStore:
                 await session.execute(insert(PriceSnapshot).values(values).on_conflict_do_nothing())
 
     async def log_news(self, season: str, observed_at: datetime, states: Iterable[FplNews]) -> int:
-        """Log each Footballer whose status or news differs from his latest logged row; the
-        number of rows written."""
+        """Log each Footballer whose status, news or chance of playing differs from his latest
+        logged row; the number of rows written."""
         async with self._sessions.begin() as session:
             latest = await session.execute(
-                select(FootballerNews.footballer_id, FootballerNews.status, FootballerNews.news)
+                select(
+                    FootballerNews.footballer_id,
+                    FootballerNews.status,
+                    FootballerNews.news,
+                    FootballerNews.chance_of_playing_this_round,
+                    FootballerNews.chance_of_playing_next_round,
+                )
                 .where(FootballerNews.season == season)
                 .distinct(FootballerNews.footballer_id)
                 .order_by(FootballerNews.footballer_id, FootballerNews.observed_at.desc())
             )
-            known = {row.footballer_id: (row.status, row.news) for row in latest}
+            known = {
+                row.footballer_id: (
+                    row.status,
+                    row.news,
+                    row.chance_of_playing_this_round,
+                    row.chance_of_playing_next_round,
+                )
+                for row in latest
+            }
             changed = [
-                {
-                    "season": season,
-                    "footballer_id": s.footballer_id,
-                    "observed_at": observed_at,
-                    "status": s.status,
-                    "news": s.news,
-                }
+                {"season": season, "observed_at": observed_at, **asdict(s)}
                 for s in states
-                if known.get(s.footballer_id) != (s.status, s.news)
+                if known.get(s.footballer_id)
+                != (
+                    s.status,
+                    s.news,
+                    s.chance_of_playing_this_round,
+                    s.chance_of_playing_next_round,
+                )
             ]
             if changed:
                 await session.execute(insert(FootballerNews).values(changed))

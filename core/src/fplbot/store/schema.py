@@ -99,6 +99,8 @@ class Footballer(Base):
     club_id: Mapped[int] = mapped_column(Integer)
     position: Mapped[str] = mapped_column(String(3))  # GKP, DEF, MID or FWD
     now_cost: Mapped[int] = mapped_column(Integer)  # tenths of a million
+    # FPL's stable Footballer code: the same across seasons, unlike ``id`` (ticket 45).
+    code: Mapped[int | None] = mapped_column(Integer)
 
 
 class Gameweek(Base):
@@ -332,7 +334,9 @@ class RivalPick(Base):
 class FootballerGameweekStats(Base):
     """A Footballer's totals over one finished Gameweek, from ``event/{gw}/live/`` (read once
     when the Gameweek is final; a launch backfill reads every earlier one). The Gap's Phase 1
-    weight is the average ``total_points`` over the last 4 finished Gameweeks."""
+    weight is the average ``total_points`` over the last 4 finished Gameweeks. The columns
+    from ``defensive_contribution`` on (ticket 45, the xP model) are NULL where FPL left them
+    out; ``defensive_contribution`` is FPL's count of CBIT/CBIRT actions, not points."""
 
     __tablename__ = "footballer_gameweek_stats"
 
@@ -352,6 +356,47 @@ class FootballerGameweekStats(Base):
     expected_goals: Mapped[float | None] = mapped_column(Float)
     expected_assists: Mapped[float | None] = mapped_column(Float)
     expected_goals_conceded: Mapped[float | None] = mapped_column(Float)
+    defensive_contribution: Mapped[int | None] = mapped_column(SmallInteger)
+    yellow_cards: Mapped[int | None] = mapped_column(SmallInteger)
+    red_cards: Mapped[int | None] = mapped_column(SmallInteger)
+    own_goals: Mapped[int | None] = mapped_column(SmallInteger)
+    penalties_missed: Mapped[int | None] = mapped_column(SmallInteger)
+    penalties_saved: Mapped[int | None] = mapped_column(SmallInteger)
+
+
+class FootballerPrior(Base):
+    """A Footballer's totals over the season before ``season``, from ``element-summary/{id}``
+    ``history_past`` (ticket 45): the xP model's early-season priors. Keyed by FPL's stable
+    ``code``, since element IDs are renumbered each season. Read once a season for every
+    Footballer; ``prior_season`` (e.g. ``"2025-26"``) is NULL, with every total, for a
+    Footballer FPL has no previous-season row for (new to the Premier League), so a resumed
+    read knows he was already asked about. Totals FPL leaves out are NULL, never 0."""
+
+    __tablename__ = "footballer_priors"
+
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    code: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    prior_season: Mapped[str | None] = mapped_column(String(7))
+    total_points: Mapped[int | None] = mapped_column(SmallInteger)
+    minutes: Mapped[int | None] = mapped_column(Integer)
+    starts: Mapped[int | None] = mapped_column(SmallInteger)
+    goals_scored: Mapped[int | None] = mapped_column(SmallInteger)
+    assists: Mapped[int | None] = mapped_column(SmallInteger)
+    clean_sheets: Mapped[int | None] = mapped_column(SmallInteger)
+    goals_conceded: Mapped[int | None] = mapped_column(SmallInteger)
+    saves: Mapped[int | None] = mapped_column(SmallInteger)
+    bonus: Mapped[int | None] = mapped_column(SmallInteger)
+    bps: Mapped[int | None] = mapped_column(SmallInteger)
+    expected_goals: Mapped[float | None] = mapped_column(Float)
+    expected_assists: Mapped[float | None] = mapped_column(Float)
+    expected_goals_conceded: Mapped[float | None] = mapped_column(Float)
+    defensive_contribution: Mapped[int | None] = mapped_column(SmallInteger)
+    yellow_cards: Mapped[int | None] = mapped_column(SmallInteger)
+    red_cards: Mapped[int | None] = mapped_column(SmallInteger)
+    own_goals: Mapped[int | None] = mapped_column(SmallInteger)
+    penalties_missed: Mapped[int | None] = mapped_column(SmallInteger)
+    penalties_saved: Mapped[int | None] = mapped_column(SmallInteger)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 # --- Elite ownership (ticket 34): aggregates only, kept across seasons, not Member data ---
@@ -478,8 +523,10 @@ class PricePrediction(Base):
 
 
 class FootballerNews(Base):
-    """A change of a Footballer's FPL status flag (a/d/i/s/u/n) or news text, logged only when
-    it differs from the Footballer's previous row (the first read logs everyone once)."""
+    """A change of a Footballer's FPL status flag (a/d/i/s/u/n), news text or chance of
+    playing (ticket 45: this and next round, a percentage, NULL when FPL gives none), logged
+    only when it differs from the Footballer's previous row (the first read logs everyone
+    once)."""
 
     __tablename__ = "footballer_news"
     __table_args__ = (Index("ix_footballer_news_latest", "season", "footballer_id", "observed_at"),)
@@ -490,6 +537,8 @@ class FootballerNews(Base):
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(8))
     news: Mapped[str] = mapped_column(Text)
+    chance_of_playing_this_round: Mapped[int | None] = mapped_column(SmallInteger)
+    chance_of_playing_next_round: Mapped[int | None] = mapped_column(SmallInteger)
 
 
 # --- Seasons (ticket 40): the current season, and a new one waiting for /rollover ---
