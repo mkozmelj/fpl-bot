@@ -1,8 +1,10 @@
 # OS
 .DS_Store
 
-# Third-party match/player data: never commit (public repo, licensing)
+# Third-party match/player data: never commit (public repo, licensing). CI fails on a tracked CSV.
 *.csv
+# The backtest's download cache and report (python -m fplbot backtest)
+.backtest-cache/
 
 # Local env and secrets
 .env

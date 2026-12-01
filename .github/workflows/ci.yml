@@ -32,6 +32,17 @@ jobs:
         with:
           version: "0.12.1"
           enable-cache: false
+      - name: No data files committed
+        # Match and Footballer data (vaastav, football-data.co.uk) belongs to others and stays in
+        # the git-ignored backtest cache. Synthetic test fixtures are generated at test time.
+        working-directory: .
+        run: |
+          tracked=$(git ls-files -- '*.csv' '*.CSV')
+          if [ -n "$tracked" ]; then
+            echo "::error::CSV files are committed; remove them from the repo:"
+            echo "$tracked"
+            exit 1
+          fi
       - run: uv sync --locked
       - run: uv run ruff format --check .
       - run: uv run ruff check --output-format=github .
