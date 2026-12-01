@@ -386,6 +386,7 @@ class BotHarness:
     _driven: set[asyncio.Task[Any]] = field(default_factory=set[asyncio.Task[Any]])
     _scheduling: bool = False
     _price_history: bool = True
+    _priors: bool = False
     _started: bool = False
     _elite_design: EliteDesign | None = None
 
@@ -409,14 +410,18 @@ class BotHarness:
             await self._settle()
         self.clock.move_to(target)
 
-    async def start_scheduling(self, *, price_history: bool = True) -> None:
+    async def start_scheduling(self, *, price_history: bool = True, priors: bool = False) -> None:
         """Start the bot's scheduled jobs as production does at startup (startup refresh and
         catch-up first, then the plan), and keep them running across ``restart``. Off by default
         so tests that script FPL answers are not disturbed by scheduled fetches.
         ``price_history=False`` leaves out the hourly news reads, evening price snapshots and
-        nightly archive (ticket 37), for tests that count another feature's FPL requests."""
+        nightly archive (ticket 37), for tests that count another feature's FPL requests.
+        ``priors=True`` adds the once-a-season read of prior-season totals (ticket 45: one
+        ``element-summary`` per Footballer), which is left out otherwise, like the Elite
+        sampler, so it does not take request slots in other features' tests."""
         self._scheduling = True
         self._price_history = price_history
+        self._priors = priors
         self._start_scheduling()
         await self._settle()
 
@@ -427,6 +432,8 @@ class BotHarness:
     def _leave_out_features(self) -> None:
         if not self._price_history:
             self.app.scheduler.remove(self.app.price_archive.plan)
+        if not self._priors:
+            self.app.scheduler.remove(self.app.priors.plan)
 
     async def start_up(self) -> None:
         """Start the bot as production does (``app.start()``: migration check, Telegram poll,

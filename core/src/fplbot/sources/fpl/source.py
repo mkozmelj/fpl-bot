@@ -23,6 +23,7 @@ from fplbot.sources.fpl.data import (
     FplH2hMatch,
     FplHistory,
     FplLiveFootballer,
+    FplPastSeason,
     FplPicks,
     FplReference,
     FplStandings,
@@ -34,6 +35,7 @@ from fplbot.sources.fpl.parse import (
     fixtures_in,
     h2h_matches_in,
     history_in,
+    history_past_in,
     live_in,
     picks_in,
     reference_in,
@@ -153,6 +155,12 @@ class FplSource:
         """Every Footballer's stats in a Gameweek (``event/{gw}/live/``); ``None`` on 404."""
         data = await self.get_json(f"event/{gameweek}/live/")
         return None if data is None else live_in(data)
+
+    async def past_seasons(self, footballer_id: int) -> tuple[FplPastSeason, ...] | None:
+        """A Footballer's totals in earlier seasons (``element-summary/{id}/``
+        ``history_past``); ``None`` on 404. The rest of the summary is not read."""
+        data = await self.get_json(f"element-summary/{footballer_id}/")
+        return None if data is None else history_past_in(data)
 
     async def team(self, entry_id: int) -> FplEntry | None:
         """An FPL team for jobs: ``None`` if there is no such team, ``FplError`` if FPL fails."""

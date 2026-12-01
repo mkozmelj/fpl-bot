@@ -1,0 +1,72 @@
+{
+ "fixtures": [
+  {"id": 111, "event": 12, "team_h": 1, "team_a": 2, "is_home": true, "difficulty": 3}
+ ],
+ "history": [
+  {"element": 102, "fixture": 101, "round": 10, "total_points": 6, "minutes": 90}
+ ],
+ "history_past": [
+  {
+   "season_name": "2024/25",
+   "element_code": 90102,
+   "start_cost": 75,
+   "end_cost": 77,
+   "total_points": 173,
+   "minutes": 2840,
+   "goals_scored": 11,
+   "assists": 9,
+   "clean_sheets": 8,
+   "goals_conceded": 38,
+   "own_goals": 0,
+   "penalties_saved": 0,
+   "penalties_missed": 1,
+   "yellow_cards": 5,
+   "red_cards": 0,
+   "saves": 0,
+   "bonus": 17,
+   "bps": 512,
+   "influence": "701.4",
+   "creativity": "803.9",
+   "threat": "922.0",
+   "ict_index": "242.7",
+   "starts": 32,
+   "expected_goals": "10.41",
+   "expected_assists": "7.88",
+   "expected_goal_involvements": "18.29",
+   "expected_goals_conceded": "36.95"
+  },
+  {
+   "season_name": "2025/26",
+   "element_code": 90102,
+   "start_cost": 78,
+   "end_cost": 80,
+   "total_points": 188,
+   "minutes": 3012,
+   "goals_scored": 13,
+   "assists": 10,
+   "clean_sheets": 11,
+   "goals_conceded": 35,
+   "own_goals": 1,
+   "penalties_saved": 0,
+   "penalties_missed": 0,
+   "yellow_cards": 6,
+   "red_cards": 1,
+   "saves": 0,
+   "bonus": 21,
+   "bps": 588,
+   "influence": "744.2",
+   "creativity": "861.7",
+   "threat": "1004.0",
+   "ict_index": "261.0",
+   "clearances_blocks_interceptions": 41,
+   "recoveries": 157,
+   "tackles": 38,
+   "defensive_contribution": 236,
+   "starts": 34,
+   "expected_goals": "12.07",
+   "expected_assists": "8.64",
+   "expected_goal_involvements": "20.71",
+   "expected_goals_conceded": "33.48"
+  }
+ ]
+}

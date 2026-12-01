@@ -39,7 +39,9 @@ core/
                                  rival_picks.py, footballer_stats.py (Rival gap data),
                                  elite.py (Elite sampler: top 10k + 100k cohorts, samples)
                                  price_alert.py, price_archive.py (price snapshots,
-                                 Price-change archive, news log), member_backup.py
+                                 Price-change archive, news log), member_backup.py,
+                                 priors.py (prior-season totals, once a season, lowest
+                                 priority; store/priors.py)
   tests/
     harness.py                   THE test seam (see below)
     conftest.py                  throwaway database + `bot` fixture
@@ -149,7 +151,8 @@ due jobs in simulated time, and `bot.restart()` keeps scheduling on. It is off b
 that script FPL answers are not disturbed by scheduled fetches. A feature adds its jobs by
 registering a planner (`app.scheduler.add`, see `jobs/scheduler.py`). The price-history planner
 reads `bootstrap-static` every hour of the day; a test counting another feature's FPL requests
-starts with `bot.start_scheduling(price_history=False)`.
+starts with `bot.start_scheduling(price_history=False)`. The once-a-season prior-season read
+(one `element-summary` per Footballer) is left out unless a test passes `priors=True`.
 `FakeTelegram._result` answers Bot API methods; add a case when the bot starts calling a new
 method whose result it reads.
 

@@ -12,10 +12,11 @@ fixtures give every Footballer the code 90000 + id; ``element-summary`` answers 
 """
 
 import json
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 
-from fplbot.sources.fpl import FplFootballer, FplResponse, FplSource
+from fplbot.sources.fpl import FplFootballer, FplResponse, FplSource, Priority
 from tests.harness import BotHarness, fpl_fixture
 
 SETTLE = timedelta(minutes=2)
@@ -172,3 +173,91 @@ async def test_a_news_row_is_written_when_only_the_chance_of_playing_changes(
     [change] = later[16:]
     assert ", 103, " in change
     assert change.endswith(", 'd', '', 75, 50)")
+
+
+# --- Prior-season totals (element-summary history_past) -------------------------------------
+# Fixtures: Fakesson (102, code 90102) has 2024/25 and 2025/26 rows; Strikewell (212) only a
+# 2023/24 one; every other Footballer answers 404 (no such summary).
+
+FOOTBALLERS = (101, 102, 103, *range(201, 214))
+
+
+def summaries_requested(bot: BotHarness) -> list[str]:
+    return [r.path for r in bot.fpl.requests if r.path.startswith("element-summary/")]
+
+
+async def with_priors(bot: BotHarness) -> None:
+    await bot.start_scheduling(price_history=False, priors=True)
+    await bot.advance(timedelta(minutes=5))
+
+
+async def test_last_seasons_totals_are_read_once_a_season_and_kept_by_code(
+    bot: BotHarness,
+) -> None:
+    await with_priors(bot)
+    await bot.restart()
+    await bot.advance(timedelta(hours=2))
+
+    assert summaries_requested(bot) == [f"element-summary/{f}" for f in FOOTBALLERS]
+    stored = await bot.database_text()
+    # season, code, prior season, points, minutes, starts, goals, assists, clean sheets,
+    # conceded, saves, bonus, bps, xG, xA, xGC, defensive contribution, yellow, red, own
+    # goals, penalties missed, penalties saved, then when it was read.
+    assert row_of(stored, "footballer_priors", "('2026-27', 90102,").startswith(
+        "footballer_priors: ('2026-27', 90102, '2025-26', 188, 3012, 34, 13, 10, 11, 35, 0, "
+        "21, 588, 12.07, 8.64, 33.48, 236, 6, 1, 1, 0, 0, "
+    )
+    # No 2025/26 row (Strikewell), or no summary at all: asked once, nothing known.
+    for code in (90212, 90101):
+        assert row_of(stored, "footballer_priors", f"('2026-27', {code},").startswith(
+            f"footballer_priors: ('2026-27', {code}, None, None, None, "
+        )
+    assert "job_completions: ('2026-27', 'priors', '2025-26'," in stored
+    # Only the previous season's totals: no other season's points, no cost or ICT figure.
+    priors_text = "\n".join(rows(stored, "footballer_priors"))
+    for other in (", 173, ", ", 207, ", "744.2", "1004.0", "2023-24", "2024-25"):
+        assert other not in priors_text
+    assert "744.2" not in stored
+    priors = await bot.app.priors_store.by_footballer("2026-27")
+    assert list(priors) == [102]  # keyed by this season's Footballer ID, for the xP job
+    assert (priors[102].minutes, priors[102].expected_goals) == (3012, 12.07)
+
+
+async def test_a_partial_read_resumes_where_it_stopped(bot: BotHarness) -> None:
+    bot.fpl.respond("element-summary/203/", FplResponse(403, b"Forbidden"))
+    await with_priors(bot)
+    stopped_at = summaries_requested(bot)
+
+    bot.fpl.respond("element-summary/203/", FplResponse(404, b"{}"))
+    await bot.restart()  # startup catch-up
+    await bot.advance(timedelta(minutes=5))
+
+    assert stopped_at == [f"element-summary/{f}" for f in (101, 102, 103, 201, 202, 203)]
+    assert summaries_requested(bot)[len(stopped_at) :] == [
+        f"element-summary/{f}" for f in range(203, 214)
+    ]
+    assert "job_completions: ('2026-27', 'priors', '2025-26'," in await bot.database_text()
+
+
+async def test_reading_priors_never_delays_an_interactive_command_or_the_price_alert(
+    bot: BotHarness,
+) -> None:
+    def fetch(path: str) -> Callable[[FplSource], Awaitable[None]]:
+        async def job(fpl: FplSource) -> None:
+            await fpl.get_json(path)
+
+        return job
+
+    await bot.run_job("reference", lambda fpl: bot.app.reference.refresh(fpl))
+    await bot.advance(timedelta(seconds=5))
+    before = len(bot.fpl.requests)
+    bot.start_job("priors", bot.app.priors.job(), Priority.ELITE)
+    await bot.advance(timedelta(seconds=2.5))  # summaries went out at 0, 1 and 2 s
+
+    bot.start_job("lookup", fetch("entry/999/"), Priority.INTERACTIVE)
+    bot.start_job("price-alert", fetch("bootstrap-static/"), Priority.PRICE_ALERT)
+    await bot.advance(timedelta(minutes=1))
+
+    paths = bot.fpl.requested_paths[before:]
+    assert paths[3:5] == ["entry/999", "bootstrap-static"]  # the next two free slots
+    assert len(summaries_requested(bot)) == len(FOOTBALLERS)

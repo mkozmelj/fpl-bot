@@ -218,3 +218,37 @@ class FplLiveFootballer:
     own_goals: int | None = None
     penalties_missed: int | None = None
     penalties_saved: int | None = None
+
+
+# --- Prior-season totals (ticket 45) ---------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FplPastSeason:
+    """A Footballer's totals over one earlier Premier League season, a row of
+    ``element-summary/{id}/`` ``history_past``. ``season`` is in the bot's form (``"2025-26"``,
+    FPL writes ``"2025/26"``). Expected figures are FPL's decimal strings parsed to floats;
+    fields FPL leaves out (e.g. defensive contribution before 2025/26) are ``None``, never 0.
+    Costs and ICT figures are not read."""
+
+    season: str
+    code: int | None  # FPL's stable Footballer code (``element_code``)
+    total_points: int | None
+    minutes: int | None
+    starts: int | None
+    goals_scored: int | None
+    assists: int | None
+    clean_sheets: int | None
+    goals_conceded: int | None
+    saves: int | None
+    bonus: int | None
+    bps: int | None
+    expected_goals: float | None
+    expected_assists: float | None
+    expected_goals_conceded: float | None
+    defensive_contribution: int | None
+    yellow_cards: int | None
+    red_cards: int | None
+    own_goals: int | None
+    penalties_missed: int | None
+    penalties_saved: int | None

@@ -38,6 +38,7 @@ from fplbot.jobs.member_backup import (
 from fplbot.jobs.post_deadline import REFERENCE_JOB, PostDeadline
 from fplbot.jobs.price_alert import PriceAlerts
 from fplbot.jobs.price_archive import PriceArchive
+from fplbot.jobs.priors import Priors
 from fplbot.jobs.rival_picks import RivalPicks
 from fplbot.jobs.runner import JobRunner
 from fplbot.jobs.scheduler import Scheduler, daily
@@ -58,6 +59,7 @@ from fplbot.store.members import MemberStore
 from fplbot.store.migrate import schema_is_current
 from fplbot.store.owner_notices import OwnerNotices
 from fplbot.store.price_history import PriceHistoryStore
+from fplbot.store.priors import PriorStore
 from fplbot.store.reference import ReferenceStore
 from fplbot.store.rivals import RivalPicksStore
 from fplbot.store.seasons import Seasons
@@ -262,6 +264,13 @@ class FplBotApp:
             completions=self.completions,
         )
         self.scheduler.add(self.footballer_stats.plan)
+        # Prior-season totals for the xP model: once a season, at the lowest priority (ticket
+        # 45).
+        self.priors_store = PriorStore(self.engine)
+        self.priors = Priors(
+            clock=self.clock, store=self.priors_store, completions=self.completions
+        )
+        self.scheduler.add(self.priors.plan)
         self.gameweek_final = GameweekFinal(
             clock=self.clock,
             members=self.members,
