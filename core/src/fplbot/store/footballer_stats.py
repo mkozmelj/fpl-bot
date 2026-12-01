@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from fplbot.sources.fpl import FplLiveFootballer
-from fplbot.store.schema import FootballerGameweekStats
+from fplbot.store.schema import Footballer, FootballerGameweekStats
 
 # The Gap's Phase 1 weight: average points over this many finished Gameweeks.
 RECENT_GAMEWEEKS = 4
@@ -67,3 +67,31 @@ class FootballerStatsStore:
                 .group_by(FootballerGameweekStats.footballer_id)
             )
             return {footballer: total / len(recent) for footballer, total in rows.tuples()}
+
+    async def club_expected_goals(self, season: str) -> dict[tuple[int, int], float]:
+        """``{(gameweek, club id): FPL xG}``: the sum of the expected goals of each club's
+        Footballers over each Gameweek with stored stats (a Footballer counts for his current
+        club). Footballers without an xG value are left out."""
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(
+                    FootballerGameweekStats.gameweek,
+                    Footballer.club_id,
+                    func.sum(FootballerGameweekStats.expected_goals),
+                )
+                .join(
+                    Footballer,
+                    (Footballer.season == FootballerGameweekStats.season)
+                    & (Footballer.id == FootballerGameweekStats.footballer_id),
+                )
+                .where(
+                    FootballerGameweekStats.season == season,
+                    FootballerGameweekStats.expected_goals.is_not(None),
+                )
+                .group_by(FootballerGameweekStats.gameweek, Footballer.club_id)
+            )
+            return {
+                (gameweek, club): float(xg)
+                for gameweek, club, xg in rows.tuples()
+                if xg is not None
+            }
