@@ -11,7 +11,7 @@ anywhere but Railway and the owner's password manager.
 | `TELEGRAM_BOT_TOKEN` | Railway sealed variable | the bot |
 | `DATABASE_URL` (Neon pooled URL) | Railway sealed variable | the bot, the pre-deploy migration |
 | `OWNER_TELEGRAM_ID` | Railway sealed variable (not secret, kept with the others) | the bot |
-| `ANTHROPIC_API_KEY` (optional, not used in Phase 1) | Railway sealed variable | the bot |
+| `ANTHROPIC_API_KEY` (optional; enables `/why` prose and Scout leftovers, Phase 2) | Railway sealed variable | the bot |
 | `BACKUP_AGE_PUBLIC_KEY` (backup `age` public key, `age1...`) | Railway variable (public, not secret) | the nightly backup |
 | `HEARTBEAT_URL` (optional, the uptime monitor's ping URL) | Railway sealed variable | the heartbeat |
 | Backup `age` private key | owner's password manager only | the restore drill |

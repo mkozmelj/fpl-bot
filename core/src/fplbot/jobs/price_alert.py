@@ -184,7 +184,7 @@ class PriceAlerts:
         alert = price_alert(
             gameweek=gameweek.id,
             owned=owned,
-            watched=await self._watch_list.footballer_ids(member.chat_id, now),
+            watched=await self._watch_list.footballer_ids(member.number, now),
             prices=data.prices,
             squad_may_be_stale=squad_may_be_stale(
                 squad_gameweek=squad.gameweek if squad else None,

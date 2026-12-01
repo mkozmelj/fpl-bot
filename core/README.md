@@ -16,8 +16,10 @@ core/
     config.py                    environment config
     clock.py                     Clock protocol (now, sleep) + SystemClock
     logs.py                      logging setup (no identifiers in logs)
-    sources/                     FPL adapter: fpl.py (FplSource -> PoliteFplClient ->
-                                 FplTransport), limiter.py (shared 1 req/s, Priority),
+    sources/                     FPL adapter: fpl/ (import from fplbot.sources.fpl):
+                                 source.py FplSource -> client.py PoliteFplClient ->
+                                 FplTransport; parse.py (endpoint JSON -> data.py types);
+                                 limiter.py (shared 1 req/s, Priority),
                                  live.py (httpx), fake.py (recorded fixtures)
     store/                       schema.py, migrations/ (Alembic), members.py, seasons.py, db.py
     prediction/                  the xP model, pure (no database, clock or network):
@@ -28,7 +30,9 @@ core/
     advice/                      pure decisions (Gaps, Rivals, Price alert)
     explain/                     Phase 2, empty
     delivery/                    telegram.py (PTB wiring), conversation.py (text in, replies out),
-                                 texts.py (all wording), rate_limit.py,
+                                 member_flow/ (Members' commands: flow.py routes to join,
+                                 settings, leave, watch, views), texts.py (all wording),
+                                 rate_limit.py,
                                  owner_alerts.py (deduplicated owner incident DMs)
     jobs/                        runner.py (JobRunner: runs a job, reports outcome to the
                                  owner), scheduler.py (planner registry, no persisted
