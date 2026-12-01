@@ -1,0 +1,89 @@
+"""Every tunable of the xP model and the Baseline, in one place (spec 43, story 7). The backtest
+(ticket 48) tunes these on 2024/25; change them here, never in the logic.
+
+Rates are per 90 minutes. A "pseudo-90s" strength is how many full matches of evidence the prior
+is worth: a Footballer with that many 90s of his own data sits halfway between his own rate and
+the prior.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+from fplbot.prediction.scoring import Position
+
+
+def _by_position(gkp: float, defender: float, mid: float, fwd: float) -> dict[Position, float]:
+    return {"GKP": gkp, "DEF": defender, "MID": mid, "FWD": fwd}
+
+
+@dataclass(frozen=True)
+class XpSettings:
+    # --- Horizon ---
+    horizon: int = 5  # Gameweeks predicted, the next one included
+    decay: float = 0.85  # weight of Gameweek next+i in the decayed sum is decay**i
+
+    # --- Team goals ---
+    # Goals a side is expected to score when a fixture has no expected goals yet.
+    fallback_team_goals: float = 1.35
+    # A club's own prior is the position prior times its attack (or defence) strength against
+    # the league, clamped to this range.
+    club_factor_range: tuple[float, float] = (0.6, 1.6)
+
+    # --- Per-90 priors by position, and how hard rates are shrunk toward them ---
+    prior_expected_goals: Mapping[Position, float] = field(
+        default_factory=lambda: _by_position(0.0, 0.05, 0.15, 0.35)
+    )
+    prior_expected_assists: Mapping[Position, float] = field(
+        default_factory=lambda: _by_position(0.01, 0.06, 0.13, 0.12)
+    )
+    prior_saves: Mapping[Position, float] = field(
+        default_factory=lambda: _by_position(2.8, 0.0, 0.0, 0.0)
+    )
+    prior_bonus: Mapping[Position, float] = field(
+        default_factory=lambda: _by_position(0.2, 0.25, 0.25, 0.3)
+    )
+    prior_defensive_contribution: Mapping[Position, float] = field(
+        default_factory=lambda: _by_position(0.0, 9.5, 7.0, 3.5)
+    )
+    prior_yellow_cards: Mapping[Position, float] = field(
+        default_factory=lambda: _by_position(0.03, 0.15, 0.15, 0.12)
+    )
+    prior_red_cards: Mapping[Position, float] = field(
+        default_factory=lambda: _by_position(0.005, 0.005, 0.005, 0.005)
+    )
+    shrinkage_90s: float = 4.0  # this season's rate toward the Footballer's prior
+    position_prior_90s: float = 6.0  # last season's rate toward the position and club prior
+    prior_season_weight: float = 0.5  # last season's minutes count this much
+
+    # --- Minutes ---
+    recent_gameweeks: int = 6  # finished Gameweeks read for starts and minutes
+    recent_decay: float = 0.8  # weight of a Gameweek k back is recent_decay**(k-1)
+    start_prior_matches: float = 1.0  # pseudo-matches pulling the start rate to its prior
+    default_start_rate: float = 0.5  # start-rate prior with no previous season
+    season_matches: int = 38  # to turn last season's starts into a start-rate prior
+    minutes_if_started: Mapping[Position, float] = field(
+        default_factory=lambda: _by_position(90.0, 84.0, 76.0, 74.0)
+    )
+    minutes_prior_starts: float = 2.0  # pseudo-starts pulling minutes-if-started to its prior
+    # Start rate times 1 - rotation_strength * (1 - lineup stability), where stability is the
+    # share of a club's recent starts taken by its 11 most-used starters.
+    rotation_strength: float = 0.5
+    congestion_hours: float = 96.0  # a club fixture this soon before another is congested
+    congestion_factor: float = 0.9  # start rate multiplier in a congested fixture
+    # Availability from FPL news: the next Gameweek uses chance_of_playing_*; each later one
+    # recovers by this much, up to 1. Flags without a chance use the default below.
+    news_recovery_per_gameweek: float = 0.25
+    news_default_chance: Mapping[str, float] = field(
+        default_factory=lambda: {"a": 1.0, "d": 0.5, "i": 0.0, "s": 0.0, "u": 0.0, "n": 0.0}
+    )
+    news_never_back: frozenset[str] = frozenset({"u", "n"})  # left the club, or on loan
+    # P(60+ minutes | started) rises linearly from 0 at the first to 1 at the second.
+    sixty_minutes_ramp: tuple[float, float] = (30.0, 90.0)
+
+    # --- Baseline ---
+    baseline_recent_gameweeks: int = 5  # the last-5 average
+    baseline_ep_next_weight: float = 0.5  # blend weight of rescaled ep_next
+    baseline_ep_next_scale: float = 1.0  # rescaling of ep_next
+
+
+DEFAULT_SETTINGS = XpSettings()

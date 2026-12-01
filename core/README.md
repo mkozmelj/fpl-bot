@@ -22,7 +22,11 @@ core/
                                  limiter.py (shared 1 req/s, Priority),
                                  live.py (httpx), fake.py (recorded fixtures)
     store/                       schema.py, migrations/ (Alembic), members.py, seasons.py, db.py
-    prediction/ optimisation/    Phase 2/3, empty
+    prediction/                  the xP model, pure (no database, clock or network):
+                                 snapshot.py (inputs, Scout overrides), xp_model.py (Core),
+                                 baseline.py, minutes.py, scoring.py (season rules),
+                                 settings.py (every tunable), xp_table.py (output)
+    optimisation/                Phase 3, empty
     advice/                      pure decisions (Gaps, Rivals, Price alert)
     explain/                     Phase 2, empty
     delivery/                    telegram.py (PTB wiring), conversation.py (text in, replies out),
@@ -113,6 +117,10 @@ async def test_example(bot: BotHarness) -> None:
     await friend.send(f"/start {code}")
     assert friend.replies == ["Welcome! ..."]
 ```
+
+The one approved exception (spec 43) is the xP model: `tests/test_xp_model.py` and
+`tests/test_xp_baseline.py` call `core_xp` / `baseline_xp` directly with small hand-built
+snapshots, with no bot or database.
 
 Helpers: `bot.owner`, `bot.private_chat(user_id)`, `bot.group_chat(chat_id, user_id)`,
 `chat.send(text)` (feeds a Telegram update and waits for it to be handled), `bot.advance(delta)`,
