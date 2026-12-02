@@ -38,7 +38,7 @@ from fplbot.app import FplBotApp
 from fplbot.config import Config
 from fplbot.jobs.elite import EliteCohort, EliteDesign, WiderCohort
 from fplbot.jobs.runner import Job
-from fplbot.prediction.settings import MODEL_IN_USE
+from fplbot.prediction.settings import CLAUDE_OVERRIDES_LIVE, MODEL_IN_USE
 from fplbot.prediction.xp_table import ModelName
 from fplbot.sources.fake import FakeFootballDataTransport, FakeFplTransport
 from fplbot.sources.fpl import FplResponse, Priority
@@ -387,6 +387,8 @@ class BotHarness:
     heartbeat: FakeHeartbeatMonitor
     # The xP model advice uses; change it, then ``restart``, as a switch-over deploy would.
     model_in_use: ModelName = MODEL_IN_USE
+    # Whether Claude-derived Scout overrides change advice; change it, then ``restart``.
+    claude_overrides_live: bool = CLAUDE_OVERRIDES_LIVE
     logs: list[str] = field(default_factory=list[str])
     _update_ids: count[int] = field(default_factory=lambda: count(1))
     _driven: set[asyncio.Task[Any]] = field(default_factory=set[asyncio.Task[Any]])
@@ -548,6 +550,7 @@ class BotHarness:
             heartbeat_pinger=self.heartbeat,
             elite_design=self._elite_design,
             model_in_use=self.model_in_use,
+            claude_overrides_live=self.claude_overrides_live,
         )
         await self.app.__aenter__()
         if self._started:
