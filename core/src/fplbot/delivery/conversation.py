@@ -24,6 +24,7 @@ from fplbot.delivery.price_accuracy import render_accuracy
 from fplbot.delivery.rate_limit import AttemptLimiter
 from fplbot.delivery.rivals import RivalGaps
 from fplbot.delivery.rollover import OwnerRollover, SendReplies
+from fplbot.delivery.why import Why
 from fplbot.sources.fpl import FplSource
 from fplbot.store.leagues import LeagueStore
 from fplbot.store.members import Joined, MemberStore, Refusal
@@ -60,6 +61,7 @@ class Conversation:
         elite_gaps: EliteGaps,
         captain: Captain,
         bench: Bench,
+        why: Why,
         on_team_linked: TeamLinked,
         price_history: PriceHistoryStore,
         on_settings_changed: SettingsChanged = lambda: None,
@@ -87,6 +89,7 @@ class Conversation:
             elite_gaps=elite_gaps,
             captain=captain,
             bench=bench,
+            why=why,
             on_team_linked=on_team_linked,
             on_settings_changed=on_settings_changed,
             on_goal_changed=on_goal_changed,

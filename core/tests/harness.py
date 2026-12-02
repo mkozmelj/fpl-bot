@@ -10,6 +10,8 @@ A test drives the real bot (``FplBotApp``) the way Telegram and time would:
 - the fake FPL transport (``bot.fpl``) serves recorded fixtures from ``tests/fixtures/fpl``,
   and ``bot.fpl.respond(path, ...)`` scripts awkward answers (403, 429, 503 "updating");
   ``bot.football_data`` does the same for football-data.co.uk (``tests/fixtures/football-data``);
+- ``bot.claude`` is the scriptable stand-in for Claude, called only after
+  ``bot.give_claude_key()``;
 - Postgres is real: a throwaway database per test session, emptied before every test.
 
 Assert only on what chats receive (``chat.replies``), on what the owner is told, on log lines
@@ -36,6 +38,7 @@ from telegram.request import BaseRequest, RequestData
 from fplbot import logs
 from fplbot.app import FplBotApp
 from fplbot.config import Config
+from fplbot.explain.fake import FakeClaudeApi
 from fplbot.jobs.elite import EliteCohort, EliteDesign, WiderCohort
 from fplbot.jobs.runner import Job
 from fplbot.prediction.settings import CLAUDE_OVERRIDES_LIVE, MODEL_IN_USE
@@ -385,6 +388,8 @@ class BotHarness:
     fpl: FakeFplTransport
     football_data: FakeFootballDataTransport
     heartbeat: FakeHeartbeatMonitor
+    # The scriptable stand-in for Claude; used only once the bot has a key (give_claude_key).
+    claude: FakeClaudeApi
     # The xP model advice uses; change it, then ``restart``, as a switch-over deploy would.
     model_in_use: ModelName = MODEL_IN_USE
     # Whether Claude-derived Scout overrides change advice; change it, then ``restart``.
@@ -551,6 +556,7 @@ class BotHarness:
             elite_design=self._elite_design,
             model_in_use=self.model_in_use,
             claude_overrides_live=self.claude_overrides_live,
+            claude_api=self.claude,
         )
         await self.app.__aenter__()
         if self._started:
@@ -559,6 +565,13 @@ class BotHarness:
         elif self._scheduling:
             self._start_scheduling()
             await self._settle()
+
+    async def give_claude_key(self, monthly_token_limit: int | None = None) -> None:
+        """Restart the bot with an (invented) ``ANTHROPIC_API_KEY``, so it calls ``claude``."""
+        config = replace(self.config, anthropic_api_key="test-anthropic-key")
+        if monthly_token_limit is not None:
+            config = replace(config, claude_monthly_token_limit=monthly_token_limit)
+        await self.restart(config=config)
 
     async def invited_friend(self, user_id: int) -> Chat:
         """A friend who has just redeemed an owner's invite: allow-listed, setup not started."""
@@ -706,6 +719,7 @@ async def running_bot(
     fpl = FakeFplTransport(clock=clock)
     football_data = FakeFootballDataTransport(clock=clock)
     heartbeat = FakeHeartbeatMonitor(clock)
+    claude = FakeClaudeApi(clock)
     app = FplBotApp(
         config,
         clock=clock,
@@ -714,6 +728,7 @@ async def running_bot(
         telegram_request=telegram,
         heartbeat_pinger=heartbeat,
         elite_design=elite_design,
+        claude_api=claude,
     )
     harness = BotHarness(
         app=app,
@@ -723,6 +738,7 @@ async def running_bot(
         fpl=fpl,
         football_data=football_data,
         heartbeat=heartbeat,
+        claude=claude,
         _elite_design=elite_design,
     )
 

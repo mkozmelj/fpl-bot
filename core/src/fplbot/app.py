@@ -27,7 +27,11 @@ from fplbot.delivery.owner_alerts import OwnerAlerts
 from fplbot.delivery.owner_chat import TelegramOwnerChat
 from fplbot.delivery.rivals import RivalGaps
 from fplbot.delivery.status import OwnerStatus
+from fplbot.delivery.why import Why
 from fplbot.delivery.xp import XpReader
+from fplbot.explain.api import ClaudeApi
+from fplbot.explain.claude import Claude
+from fplbot.explain.live import AnthropicClaudeApi
 from fplbot.jobs.backfill import JOB_NAME as BACKFILL_JOB
 from fplbot.jobs.backfill import backfill_member
 from fplbot.jobs.elite import ELITE_DESIGN, EliteDesign, EliteSampler
@@ -84,7 +88,7 @@ from fplbot.store.scout import ScoutStore
 from fplbot.store.seasons import Seasons
 from fplbot.store.squads import SquadStore
 from fplbot.store.team_strength import TeamStrengthStore
-from fplbot.store.usage import DatabaseUsage
+from fplbot.store.usage import ClaudeUsageStore, DatabaseUsage
 from fplbot.store.watch_list import WatchListStore
 from fplbot.store.xp import XpStore
 
@@ -107,6 +111,7 @@ class FplBotApp:
         elite_design: EliteDesign | None = ELITE_DESIGN,
         model_in_use: ModelName = MODEL_IN_USE,
         claude_overrides_live: bool = CLAUDE_OVERRIDES_LIVE,
+        claude_api: ClaudeApi | None = None,
     ) -> None:
         self.clock: Clock = clock or SystemClock()
         self.started_at = self.clock.now()
@@ -119,6 +124,28 @@ class FplBotApp:
         # The xP job's stored runs, and how advice reads them (ticket 49).
         self.xp_store = XpStore(self.engine)
         self.xp_reader = XpReader(self.xp_store, model_in_use)
+        # Claude, always optional: without ANTHROPIC_API_KEY nothing is ever sent (ticket 55).
+        # ``claude_api`` replaces the live adapter (tests); it too is used only with a key.
+        if config.anthropic_api_key is None:
+            claude_api = None
+        elif claude_api is None:
+            claude_api = AnthropicClaudeApi(config.anthropic_api_key)
+        self._claude_api = claude_api
+        self.claude_usage = ClaudeUsageStore(self.engine)
+        # One-time owner DMs (a full database, the month's Claude ceiling).
+        self.owner_notices = OwnerNotices(self.engine)
+
+        async def tell_ceiling(tokens: int, ceiling: int) -> None:
+            await self._send_to_owner(texts.claude_ceiling(tokens, ceiling))
+
+        self.claude = Claude(
+            claude_api,
+            usage=self.claude_usage,
+            notices=self.owner_notices,
+            tell_owner=tell_ceiling,
+            clock=self.clock,
+            monthly_token_ceiling=config.claude_monthly_token_limit,
+        )
         self.status = OwnerStatus(
             clock=self.clock,
             started_at=self.started_at,
@@ -128,6 +155,8 @@ class FplBotApp:
             xp=self.xp_reader,
             xp_store=self.xp_store,
             next_xp_runs=lambda now: self.xp.next_runs(now),
+            claude=self.claude,
+            claude_usage=self.claude_usage,
         )
         self.members = MemberStore(self.engine)
 
@@ -182,6 +211,26 @@ class FplBotApp:
             )
             self.jobs.start(BACKFILL_JOB, job, Priority.ROUTINE)
 
+        elite_gaps = EliteGaps(
+            clock=self.clock,
+            reference=self.reference,
+            squads=self.squads,
+            elite=self.elite_store,
+            xp=self.xp_reader,
+        )
+        captain = Captain(
+            basis=self.advice_basis,
+            squads=self.squads,
+            elite=self.elite_store,
+            mini_league=MiniLeagueReader(
+                reference=self.reference,
+                leagues=self.leagues,
+                picks=RivalPicksStore(self.engine),
+                history=self.rival_history_store,
+            ),
+        )
+        bench = Bench(basis=self.advice_basis)
+
         builder = Application.builder().token(config.telegram_bot_token)
         if telegram_request is not None:
             builder = builder.request(telegram_request).get_updates_request(telegram_request)
@@ -205,25 +254,18 @@ class FplBotApp:
                     rivals=RivalPicksStore(self.engine),
                     xp=self.xp_reader,
                 ),
-                elite_gaps=EliteGaps(
+                elite_gaps=elite_gaps,
+                captain=captain,
+                bench=bench,
+                why=Why(
                     clock=self.clock,
+                    captain=captain,
+                    bench=bench,
+                    elite_gaps=elite_gaps,
+                    claude=self.claude,
+                    usage=self.claude_usage,
                     reference=self.reference,
-                    squads=self.squads,
-                    elite=self.elite_store,
-                    xp=self.xp_reader,
                 ),
-                captain=Captain(
-                    basis=self.advice_basis,
-                    squads=self.squads,
-                    elite=self.elite_store,
-                    mini_league=MiniLeagueReader(
-                        reference=self.reference,
-                        leagues=self.leagues,
-                        picks=RivalPicksStore(self.engine),
-                        history=self.rival_history_store,
-                    ),
-                ),
-                bench=Bench(basis=self.advice_basis),
                 on_team_linked=on_team_linked,
                 price_history=self.price_history,
                 on_settings_changed=lambda: self.scheduler.rebuild(),
@@ -387,9 +429,7 @@ class FplBotApp:
             daily(MEMBER_BACKUP_JOB, self.member_backup.run, MEMBER_BACKUP_AT, UK_ZONE)
         )
         # Daily Neon storage cost guard (ticket 38): one owner DM past 70%.
-        self.storage_check = StorageCheck(
-            self.usage, OwnerNotices(self.engine), send_to_owner, self.clock
-        )
+        self.storage_check = StorageCheck(self.usage, self.owner_notices, send_to_owner, self.clock)
         self.scheduler.add(
             daily(STORAGE_CHECK_JOB, self.storage_check.run, STORAGE_CHECK_AT, UK_ZONE)
         )
@@ -448,6 +488,8 @@ class FplBotApp:
         if self.telegram.running:
             await self.telegram.stop()
         await self.telegram.shutdown()
+        if self._claude_api is not None:
+            await self._claude_api.aclose()
         await self.engine.dispose()
         for live in self._live_transports:
             await live.aclose()

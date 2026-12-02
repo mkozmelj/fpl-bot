@@ -167,6 +167,14 @@ class ReferenceStore:
             )
             return dict(rows.tuples().all())
 
+    async def all_footballer_names(self, season: str) -> list[str]:
+        """The FPL short name of every stored Footballer."""
+        async with self._sessions() as session:
+            names = await session.scalars(
+                select(Footballer.web_name).where(Footballer.season == season)
+            )
+            return list(names)
+
     async def first_kickoff(self, season: str, gameweek: int) -> datetime | None:
         """The earliest stored kickoff of ``gameweek``'s fixtures, or None if none is stored."""
         async with self._sessions() as session:
