@@ -310,7 +310,7 @@ async def test_status_shows_the_last_xp_run_the_model_and_the_next_runs(
     bot: BotHarness,
 ) -> None:
     await bot.owner.send("/status")
-    empty = bot.owner.last_reply.splitlines()[-2:]
+    empty = bot.owner.last_reply.splitlines()[-3:-1]  # the Claude line is last
     await scheduled(bot)
 
     await bot.owner.send("/status")
@@ -319,7 +319,7 @@ async def test_status_shows_the_last_xp_run_the_model_and_the_next_runs(
         "xP: never run · model in use: Baseline",
         "Next xP runs: none scheduled",
     ]
-    assert bot.owner.last_reply.splitlines()[-2:] == [
+    assert bot.owner.last_reply.splitlines()[-3:-1] == [
         "xP: last run 19 Nov 18:00 UTC (after GW final, from GW11) · model in use: Baseline",
         "Next xP runs: 20 Nov 06:30 UTC (morning), 21 Nov 09:30 UTC (deadline −90, GW11), "
         "and after each GW is final",
