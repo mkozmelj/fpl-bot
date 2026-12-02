@@ -65,6 +65,21 @@ fresh `ready sha=` line and answers `/status`.
 3. Keep the old private key until the last backup made with it has rolled out of the owner chat
    (7 days), then delete it.
 
+### Anthropic API key (optional)
+
+Claude is off without it; everything else works the same.
+
+1. Anthropic Console: create a workspace for the bot and **set its monthly spend limit** first (a
+   few dollars is plenty). This is the hard cap; the bot's own limits are backstops.
+2. Create an API key in that workspace; Railway → Variables: set `ANTHROPIC_API_KEY`, sealed,
+   deploy. To rotate, create a new key, replace the variable, then delete the old key.
+3. Send `/why`, then check `/status` shows `Claude: configured` and a token total above 0.
+
+The bot also stops calling Claude once a calendar month (UK) has used
+`CLAUDE_MONTHLY_TOKEN_LIMIT` tokens (default 2,000,000), and DMs the owner once. To turn it back
+on within the month, raise the variable and deploy. `/why` calls Claude at most 5 times per Member
+per UK day. Prompts and replies are never logged; a failed call logs `claude call failed: <code>`.
+
 ### Owner Telegram ID
 
 Not secret, but it decides who may `/invite`. Change it only when the owner account changes:

@@ -12,6 +12,7 @@ responsibility.
 - Your **timezone** and **Price alert time**.
 - Your FPL team's public history and picks, fetched from the official FPL API.
 - Invite codes, stored only as hashes.
+- How many times you used `/why` today, for the daily limit. Older days are dropped.
 
 The bot also stores the public picks of **Rivals** (other managers in your Followed leagues) for
 the current season, and, if your Goal is a Mini-league, the weekly points of the Rivals directly
@@ -25,8 +26,23 @@ cleared at the season rollover.
 - No usage telemetry or analytics.
 - Logs identify Members only by an internal number, never by chat ID, team ID or name.
 - Messages from chats that are not Members are ignored and not stored.
-- In Phase 1 nothing is sent to Claude or any other AI service. When explanations arrive later,
-  prompts carry no Member identifiers or team names.
+- Claude prompts and replies are never stored or logged, only counts and token totals.
+
+## What is sent to Anthropic (Claude)
+
+If the owner has set an Anthropic API key, [Anthropic](https://www.anthropic.com) processes the
+following through its API, under its own terms and privacy policy. Without a key nothing is sent
+to Claude or any other AI service.
+
+- **`/why` inputs:** the advice being explained, as Footballer names, numbers (Expected points,
+  chances to start, shares, points leads, Gameweeks) and tags saying what each reason rests on,
+  including whether a Mini-league Goal changed the pick.
+- **`/note` text** (once `/note` is available): the team news you type, with a list of candidate
+  Footballers. It is sent as you wrote it, so don't put anything about yourself or other people
+  in a note.
+
+The bot adds no chat ID, FPL team ID, Member number, team name, league name or Rival's name to
+any prompt.
 
 ## Where it lives
 
@@ -39,8 +55,9 @@ cleared at the season rollover.
 ## Deleting your data
 
 Send `/leave` to the bot. After one confirmation it immediately and permanently deletes your
-Member record, Goal, Followed leagues, Watch list, timezone and stored team data. Rival picks and
-weekly points kept only for your leagues are deleted once no other Member follows them.
+Member record, Goal, Followed leagues, Watch list, timezone, `/why` count and stored team data.
+Rival picks and weekly points kept only for your leagues are deleted once no other Member follows
+them.
 
 Copies can survive for a short time outside the live database:
 

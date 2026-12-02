@@ -130,6 +130,9 @@ COMMANDS: list[tuple[str, str]] = [
     ("/squad", "your Squad at the last deadline"),
     ("/captain", "captain and vice-captain for the next Gameweek"),
     ("/bench", "starting XI and bench order for the next Gameweek"),
+    ("/why captain", "the captain advice with a short explanation"),
+    ("/why bench", "the same for the bench"),
+    ("/why gap", "the same for the Gap with the top 10k"),
     ("/league", "your league table"),
     ("/rivals", "where your Squad differs from your nearest Rivals"),
     ("/rivals all", ""),
@@ -564,6 +567,11 @@ def bench_short(starters: Sequence[tuple[str, int]], covered: int) -> str:
     )
 
 
+# --- /why (ticket 55). A reply never says that, or why, there is no explanation. ---
+
+WHY_USAGE = "Use /why captain, /why bench or /why gap. /why alone explains the captain."
+
+
 # --- Watch list (ticket 29; wording from the ticket 14 prototype) ---
 
 WATCH_USAGE = "Use /watch, /watch add <name> or /watch remove <name>."
@@ -983,6 +991,25 @@ def status_next_xp(runs: Sequence[tuple[str, datetime, int | None]]) -> str:
         for trigger, at, gameweek in runs
     )
     return f"Next xP runs: {described}, and after each GW is final"
+
+
+def status_claude(configured: bool, why_calls: int, tokens: int, ceiling: int) -> str:
+    state = "configured" if configured else "not configured"
+    line = f"Claude: {state} · /why calls today: {why_calls} · tokens this month: {tokens:,}"
+    line += f" of {ceiling:,}"
+    return f"{line} (ceiling reached: off until next month)" if tokens >= ceiling else line
+
+
+def status_claude_unknown(configured: bool) -> str:
+    return f"Claude: {'configured' if configured else 'not configured'} · usage unknown"
+
+
+def claude_ceiling(tokens: int, ceiling: int) -> str:
+    return (
+        f"Claude has used {tokens:,} tokens this month, reaching the ceiling of {ceiling:,} "
+        "(CLAUDE_MONTHLY_TOKEN_LIMIT). It is off until next month, and /why sends the templated "
+        "advice meanwhile."
+    )
 
 
 def database_size(size_mb: float, limit_mb: int, percent: int) -> str:

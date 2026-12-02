@@ -41,6 +41,11 @@ class Config:
     # The database storage the plan allows (Neon Free: 1 GB per project); the owner is told once
     # when the database passes 70% of it.
     database_storage_limit_mb: int = 1024
+    # Turns on the Claude calls (``/why``). None: Claude is off and everything else works.
+    anthropic_api_key: str | None = field(default=None, repr=False)
+    # Claude tokens (input and output) a UK calendar month may use; then it is off until the
+    # next one and the owner is told. A backstop under the Console's spend limit.
+    claude_monthly_token_limit: int = 2_000_000
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Config:
@@ -75,6 +80,10 @@ class Config:
         if not storage_limit.isdigit() or int(storage_limit) == 0:
             raise ConfigError("DATABASE_STORAGE_LIMIT_MB must be a positive whole number")
 
+        token_limit = env.get("CLAUDE_MONTHLY_TOKEN_LIMIT", "").strip() or "2000000"
+        if not token_limit.isdigit() or int(token_limit) == 0:
+            raise ConfigError("CLAUDE_MONTHLY_TOKEN_LIMIT must be a positive whole number")
+
         sha = (
             env.get("GIT_SHA", "").strip()
             or env.get("RAILWAY_GIT_COMMIT_SHA", "").strip()
@@ -92,4 +101,6 @@ class Config:
             heartbeat_url=heartbeat_url,
             deploy_sha=sha,
             database_storage_limit_mb=int(storage_limit),
+            anthropic_api_key=env.get("ANTHROPIC_API_KEY", "").strip() or None,
+            claude_monthly_token_limit=int(token_limit),
         )

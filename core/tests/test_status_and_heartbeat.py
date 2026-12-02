@@ -43,6 +43,7 @@ async def test_owner_status_shows_uptime_version_completions_and_neon(bot: BotHa
         "xP: never run · model in use: Baseline",  # the xP job is off in this test
         "Next xP runs: 20 Nov 06:30 UTC (morning), 21 Nov 09:30 UTC (deadline −90, GW11), "
         "and after each GW is final",
+        "Claude: not configured · /why calls today: 0 · tokens this month: 0 of 2,000,000",
     ]
 
 

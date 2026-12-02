@@ -28,6 +28,7 @@ from fplbot.clock import Clock
 from fplbot.sources.fpl import NewSeasonWaiting
 from fplbot.store.schema import (
     Base,
+    ClaudeMonth,
     Club,
     EliteChip,
     EliteOwnership,
@@ -61,6 +62,7 @@ from fplbot.store.schema import (
     TeamRating,
     TeamStrengthRun,
     WatchedFootballer,
+    WhyCall,
     XpFixture,
     XpFootballer,
     XpRun,
@@ -121,6 +123,7 @@ CLEARED_AT_ROLLOVER: tuple[type[Base], ...] = (
     FollowedLeague,
     MemberPick,
     MemberGameweek,
+    WhyCall,
 )
 # Kept, each row under its own season key: Members and their settings (Goal, timezone, alert
 # time; a Watch list's old rows simply stop counting: Footballer ids are per season), invites,
@@ -154,6 +157,7 @@ KEPT_AT_ROLLOVER: tuple[type[Base], ...] = (
     XpFixture,
     ScoutOverride,
     ScoutShadow,
+    ClaudeMonth,
 )
 
 

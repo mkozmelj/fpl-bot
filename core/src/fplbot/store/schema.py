@@ -215,6 +215,33 @@ class OwnerNotice(Base):
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+# --- Claude usage counters (ticket 55): counts and token totals only ---
+
+
+class ClaudeMonth(Base):
+    """Claude tokens used in one UK calendar month (``month`` is "2026-11")."""
+
+    __tablename__ = "claude_months"
+
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    input_tokens: Mapped[int] = mapped_column(BigInteger)
+    output_tokens: Mapped[int] = mapped_column(BigInteger)
+
+
+class WhyCall(Base):
+    """A Member's ``/why`` calls to Claude on one UK day, for the daily cap."""
+
+    __tablename__ = "why_calls"
+
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    calls: Mapped[int] = mapped_column(Integer)
+
+
 # --- Job completion rows (ticket 31): one per idempotent job and period ---
 
 

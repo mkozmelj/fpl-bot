@@ -39,13 +39,18 @@ core/
     advice/                      pure decisions (Gaps, Rivals, Price alert, captain.py,
                                  bench.py, mini_league.py: the Mini-league state and captain;
                                  outlook.py: a Squad's Footballers in the advised Gameweek)
-    explain/                     Phase 2, empty
+    explain/                     Claude, always optional: claude.py (what the bot calls: key,
+                                 month's token ceiling, 20 s timeout, no retry, strict JSON),
+                                 api.py (the boundary), live.py (the only module importing the
+                                 Anthropic SDK), fake.py (tests), why.py (/why's prompt),
+                                 guard.py (the numbers guard), schema.py (strict JSON check)
     delivery/                    telegram.py (PTB wiring), conversation.py (text in, replies out),
                                  member_flow/ (Members' commands: flow.py routes to join,
                                  settings, leave, watch, views), texts.py (all wording),
                                  advice_basis.py (the Squad, xP table and header captain and
                                  bench advice share), captain.py (/captain), bench.py (/bench),
                                  mini_league.py (/captain for the Mini-league Goal),
+                                 why.py (/why; why_data.py: all it may send Claude),
                                  rate_limit.py,
                                  owner_alerts.py (deduplicated owner incident DMs)
     jobs/                        runner.py (JobRunner: runs a job, reports outcome to the
@@ -76,7 +81,8 @@ core/
 ```
 
 Dependency direction: `delivery -> advice -> prediction/optimisation -> store -> sources`, with
-`jobs` orchestrating all of them. Only `delivery` knows about chats.
+`jobs` orchestrating all of them; `delivery` and `jobs` call `explain`, which uses only `store`.
+Only `delivery` knows about chats.
 
 ## Running locally
 
@@ -95,6 +101,8 @@ uv run python -m fplbot             # long-poll Telegram; Ctrl-C to stop
 ```
 
 Optional: `FPL_FIXTURES_DIR` points the fake source at another fixture directory.
+`ANTHROPIC_API_KEY` turns on Claude (`/why`'s paragraph; it calls the real, paid API) within
+`CLAUDE_MONTHLY_TOKEN_LIMIT` tokens a month (default 2000000).
 `BACKUP_AGE_PUBLIC_KEY` (an `age1...` public key) turns on the nightly encrypted Member backup
 to the owner's chat; unset, the owner is told once that backups are off.
 `HEARTBEAT_URL` turns on a ping every 5 minutes while the scheduler runs; `GIT_SHA` is the commit
@@ -212,6 +220,10 @@ then `bot.restart()` switches the xP model advice uses; `bot.claude_overrides_li
 restart switches Claude-derived Scout overrides on.
 Advice tests choose each Footballer's next-Gameweek xP through `tests/advice_world.py`
 (`advised_member`).
+
+`bot.claude` is the scriptable Claude (`explain/fake.py`): `respond(...)` takes reply texts,
+`ClaudeReply`, `ClaudeApiError` or `Slow(seconds, text)`, and `requests` records what was
+sent. The bot only calls it after `await bot.give_claude_key()`.
 
 `FakeTelegram._result` answers Bot API methods; add a case when the bot starts calling a new
 method whose result it reads.

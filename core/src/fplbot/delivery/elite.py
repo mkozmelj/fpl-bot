@@ -8,19 +8,37 @@ with the sample's margin of error. Rendered in the shape of ``eliteMessage`` in 
 prototype. Figures of another Gameweek are never shown in place of the last deadline's.
 """
 
+from dataclasses import dataclass
+
 from fplbot.advice.captain import TOP_10K, TOP_100K
-from fplbot.advice.gap import GapLine, Shares, gap
+from fplbot.advice.gap import Gap, GapLine, Shares, gap
 from fplbot.clock import Clock
 from fplbot.delivery import texts
 from fplbot.delivery.gap_lines import backing, name, percent, signed, xi_line
 from fplbot.delivery.xp import XpReader
-from fplbot.store.elite import EliteStore
+from fplbot.prediction.xp_table import ModelName
+from fplbot.store.elite import EliteFigures, EliteStore
 from fplbot.store.members import MemberRecord
 from fplbot.store.reference import ReferenceStore
 from fplbot.store.seasons import season_of
 from fplbot.store.squads import SquadStore
 
 _VIEW_WORDS = {TOP_10K, TOP_100K, "captain"}
+
+
+@dataclass(frozen=True)
+class GapView:
+    """The Elite gap and what it rests on (``/gap`` renders it, ``/why gap`` explains it)."""
+
+    cohort: str
+    captain_only: bool
+    figures: EliteFigures
+    current: int  # the last deadline's Gameweek; ``figures`` may be the one before
+    squad_gameweek: int
+    upcoming: int | None  # the next deadline's Gameweek
+    model: ModelName
+    result: Gap
+    names: dict[int, str]
 
 
 class EliteGaps:
@@ -40,6 +58,11 @@ class EliteGaps:
         self._xp = xp
 
     async def reply(self, member: MemberRecord, argument: str) -> str:
+        view = await self.advise(member, argument)
+        return view if isinstance(view, str) else render(view)
+
+    async def advise(self, member: MemberRecord, argument: str = "") -> GapView | str:
+        """The Gap, or the reply to send when there is none. ``argument`` as ``/gap``'s."""
         words = argument.lower().split()
         view = set(words)
         if not view <= _VIEW_WORDS or len(view) < len(words) or {TOP_10K, TOP_100K} <= view:
@@ -79,31 +102,46 @@ class EliteGaps:
         )
         ids = {line.footballer_id for line in (*result.you_back, *result.they_back)}
         names = await self._reference.footballer_names(season, ids)
-        render = _captain_line if captain_only else xi_line
-        lines = [
-            texts.gap_header(cohort, captain_only),
-            texts.gap_sample(
-                figures.gameweek,
-                figures.sample_size,
-                figures.margin_of_error,
-                partial=figures.partial,
-                read_late=figures.read_late,
-            )
-            if figures.gameweek == current
-            else texts.gap_previous_figures(figures.gameweek, current),
-            texts.rivals_squad_as_of(squad.gameweek, upcoming.id if upcoming else None),
-            "",
-            texts.gap_edge_explained(cohort, next_xp.model),
-        ]
-        for title, side in (
-            (texts.RIVALS_YOU_BACK, result.you_back),
-            (texts.RIVALS_THEY_BACK, result.they_back),
-        ):
-            if side:
-                lines += ["", title, *(render(line, names) for line in side)]
-        if result.empty:
-            lines += ["", texts.GAP_TEMPLATE]
-        return "\n".join(lines)
+        return GapView(
+            cohort,
+            captain_only,
+            figures,
+            current,
+            squad.gameweek,
+            upcoming.id if upcoming else None,
+            next_xp.model,
+            result,
+            names,
+        )
+
+
+def render(view: GapView) -> str:
+    figures, names = view.figures, view.names
+    line = _captain_line if view.captain_only else xi_line
+    lines = [
+        texts.gap_header(view.cohort, view.captain_only),
+        texts.gap_sample(
+            figures.gameweek,
+            figures.sample_size,
+            figures.margin_of_error,
+            partial=figures.partial,
+            read_late=figures.read_late,
+        )
+        if figures.gameweek == view.current
+        else texts.gap_previous_figures(figures.gameweek, view.current),
+        texts.rivals_squad_as_of(view.squad_gameweek, view.upcoming),
+        "",
+        texts.gap_edge_explained(view.cohort, view.model),
+    ]
+    for title, side in (
+        (texts.RIVALS_YOU_BACK, view.result.you_back),
+        (texts.RIVALS_THEY_BACK, view.result.they_back),
+    ):
+        if side:
+            lines += ["", title, *(line(entry, names) for entry in side)]
+    if view.result.empty:
+        lines += ["", texts.GAP_TEMPLATE]
+    return "\n".join(lines)
 
 
 def _captain_line(line: GapLine, names: dict[int, str]) -> str:
