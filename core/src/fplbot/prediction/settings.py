@@ -1,5 +1,6 @@
-"""Every tunable of the xP model and the Baseline, in one place (spec 43, story 7). The backtest
-(ticket 48) tunes these on 2024/25; change them here, never in the logic.
+"""Every tunable of the xP model, the Baseline, team strength and the captain and bench advice,
+in one place (spec 43, story 7). The backtest (ticket 48) tunes these on 2024/25; change them
+here, never in the logic.
 
 Rates are per 90 minutes. A "pseudo-90s" strength is how many full matches of evidence the prior
 is worth: a Footballer with that many 90s of his own data sits halfway between his own rate and
@@ -120,3 +121,23 @@ class RatingSettings:
 
 
 DEFAULT_RATING_SETTINGS = RatingSettings()
+
+
+@dataclass(frozen=True)
+class AdviceSettings:
+    """The captain and bench tunables (spec 43, "Captain and bench"; tickets 51-53). The
+    backtest reports them at these values and on a small grid around them."""
+
+    # xP points: captain options this close to the top one are tied.
+    tie_band: float = 0.3
+    # The vice-captain must start with at least this probability.
+    vice_start_probability_floor: float = 0.85
+    # Points: the prior for sigma, the spread of the weekly points difference against a Rival;
+    # sigma is shrunk toward it while fewer than ``sigma_full_gameweeks`` Gameweeks exist.
+    sigma_prior: float = 15.0
+    sigma_full_gameweeks: int = 8
+    # Behind in a Mini-league: a differential captain within this share of the top xP.
+    differential_allowance: float = 0.10
+
+
+DEFAULT_ADVICE_SETTINGS = AdviceSettings()
