@@ -19,6 +19,7 @@ from fplbot.sources.fpl.data import (
     FplHistoryGameweek,
     FplLeague,
     FplLiveFootballer,
+    FplPastSeason,
     FplPick,
     FplPicks,
     FplReference,
@@ -67,6 +68,11 @@ def standings_in(page: int, data: Any) -> FplStandings:
 def h2h_matches_in(data: Any) -> tuple[FplH2hMatch, ...]:
     """``leagues-h2h-matches/league/{id}/``."""
     return _parsed(_h2h_matches, data)
+
+
+def history_past_in(data: Any) -> tuple[FplPastSeason, ...]:
+    """``element-summary/{id}/``: only its ``history_past`` (earlier seasons' totals)."""
+    return _parsed(_history_past, data)
 
 
 def _parsed[T](parse: Callable[[Any], T], data: Any) -> T:
@@ -144,6 +150,20 @@ def _reference(data: dict[str, Any]) -> FplReference:
                 club=club_names.get(int(element["team"]), "?"),
                 position=_POSITIONS[int(element["element_type"])],
                 now_cost=int(element["now_cost"]),
+                code=_optional_int(element.get("code")),
+                status=str(element.get("status") or "a"),
+                chance_of_playing_this_round=_optional_int(
+                    element.get("chance_of_playing_this_round")
+                ),
+                chance_of_playing_next_round=_optional_int(
+                    element.get("chance_of_playing_next_round")
+                ),
+                ep_next=_optional_float(element.get("ep_next")),
+                penalties_order=_optional_int(element.get("penalties_order")),
+                direct_freekicks_order=_optional_int(element.get("direct_freekicks_order")),
+                corners_and_indirect_freekicks_order=_optional_int(
+                    element.get("corners_and_indirect_freekicks_order")
+                ),
             )
             for element in data["elements"]
         ),
@@ -271,6 +291,45 @@ def _live(data: dict[str, Any]) -> tuple[FplLiveFootballer, ...]:
                 expected_goals=_optional_float(stats.get("expected_goals")),
                 expected_assists=_optional_float(stats.get("expected_assists")),
                 expected_goals_conceded=_optional_float(stats.get("expected_goals_conceded")),
+                defensive_contribution=_optional_int(stats.get("defensive_contribution")),
+                yellow_cards=_optional_int(stats.get("yellow_cards")),
+                red_cards=_optional_int(stats.get("red_cards")),
+                own_goals=_optional_int(stats.get("own_goals")),
+                penalties_missed=_optional_int(stats.get("penalties_missed")),
+                penalties_saved=_optional_int(stats.get("penalties_saved")),
             )
         )
     return tuple(footballers)
+
+
+# --- Prior-season totals (ticket 45) ---------------------------------------------------------
+
+
+def _history_past(data: dict[str, Any]) -> tuple[FplPastSeason, ...]:
+    rows: list[dict[str, Any]] = data.get("history_past") or []
+    return tuple(
+        FplPastSeason(
+            season=str(row["season_name"]).replace("/", "-"),
+            code=_optional_int(row.get("element_code")),
+            total_points=_optional_int(row.get("total_points")),
+            minutes=_optional_int(row.get("minutes")),
+            starts=_optional_int(row.get("starts")),
+            goals_scored=_optional_int(row.get("goals_scored")),
+            assists=_optional_int(row.get("assists")),
+            clean_sheets=_optional_int(row.get("clean_sheets")),
+            goals_conceded=_optional_int(row.get("goals_conceded")),
+            saves=_optional_int(row.get("saves")),
+            bonus=_optional_int(row.get("bonus")),
+            bps=_optional_int(row.get("bps")),
+            expected_goals=_optional_float(row.get("expected_goals")),
+            expected_assists=_optional_float(row.get("expected_assists")),
+            expected_goals_conceded=_optional_float(row.get("expected_goals_conceded")),
+            defensive_contribution=_optional_int(row.get("defensive_contribution")),
+            yellow_cards=_optional_int(row.get("yellow_cards")),
+            red_cards=_optional_int(row.get("red_cards")),
+            own_goals=_optional_int(row.get("own_goals")),
+            penalties_missed=_optional_int(row.get("penalties_missed")),
+            penalties_saved=_optional_int(row.get("penalties_saved")),
+        )
+        for row in rows
+    )
