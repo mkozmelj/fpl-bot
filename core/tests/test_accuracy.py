@@ -2,15 +2,17 @@
 Core model starts or stops beating ``ep_next``.
 
 Most tests store what the jobs would have stored (deadline runs, Footballer stats, Elite figures,
-shadow rows) with numbers chosen so every figure can be worked out by hand.
+shadow rows) with numbers chosen so every figure can be worked out by hand; the last one gets
+there through the jobs.
 
 The default clock is Thursday 19 Nov 2026 18:00 UTC. Footballers: 101 Testkeeper, 102 Fakesson,
+103 Placeholder,
 201 Gatekeep, 202 Benchwood, 212 Strikewell.
 """
 
 from collections.abc import Mapping
 from dataclasses import fields, replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -23,7 +25,7 @@ from tests.advice_world import answer, recorded
 from tests.harness import BotHarness
 
 SEASON = "2026-27"
-TESTKEEPER, FAKESSON, GATEKEEP, BENCHWOOD, STRIKEWELL = 101, 102, 201, 202, 212
+TESTKEEPER, FAKESSON, PLACEHOLDER, GATEKEEP, BENCHWOOD, STRIKEWELL = 101, 102, 103, 201, 202, 212
 
 MENU = (
     "Accuracy views (owner only):\n"
@@ -394,3 +396,140 @@ async def test_scout_before_anything_is_scored_still_says_the_bar_is_not_met(
         "against n/a).\n"
         "Claude overrides are on."
     )
+
+
+# --- The bar DM ----------------------------------------------------------------------------
+
+
+def told(bot: BotHarness) -> list[str]:
+    return [reply for reply in bot.owner.replies if "ep_next" in reply]
+
+
+BEATING = (
+    "Core now beats ep_next on the season to date (to GW11): MAE 0.75 against 2.25, rank "
+    "correlation 1.00 against 0.80. /accuracy xp has the detail."
+)
+STOPPED = (
+    "Core no longer beats ep_next on both on the season to date (to GW12): MAE 3.38 against "
+    "1.88, rank correlation 0.10 against 0.90. /accuracy xp has the detail."
+)
+
+
+async def test_the_owner_is_told_once_when_core_starts_and_stops_beating_ep_next(
+    bot: BotHarness,
+) -> None:
+    await finished_gw11(bot)
+    await bot.start_scheduling(price_history=False)
+    await bot.advance(timedelta(minutes=2))
+    await bot.restart()
+    await bot.advance(timedelta(hours=2))
+    after_gw11 = told(bot)
+
+    await finished_gw12(bot)
+    await bot.advance(timedelta(hours=2))
+    await bot.restart()
+    await bot.advance(timedelta(hours=2))
+
+    assert after_gw11 == [BEATING]
+    assert told(bot) == [BEATING, STOPPED]
+
+
+async def evaluate_bar(bot: BotHarness) -> None:
+    assert await bot.run_job("accuracy-bar", bot.app.accuracy_bar.job())
+
+
+async def test_no_dm_while_core_goes_on_not_beating_ep_next(bot: BotHarness) -> None:
+    await finished_gw12(bot)  # on its own: Core is far worse
+
+    await evaluate_bar(bot)
+
+    assert told(bot) == []
+
+
+async def test_with_core_in_use_the_owner_is_told_if_it_is_not_beating_ep_next_live(
+    bot: BotHarness,
+) -> None:
+    bot.model_in_use = "core"  # switched over, as the backtest met the bar
+    await bot.restart()
+    await finished_gw12(bot)
+
+    await evaluate_bar(bot)
+    await evaluate_bar(bot)
+
+    [message] = told(bot)
+    assert message.startswith("Core no longer beats ep_next on both on the season to date")
+
+
+# --- Through the jobs ----------------------------------------------------------------------
+
+
+def bootstrap_after(bot: BotHarness, final: int, *, injured: bool) -> None:
+    """``bootstrap-static`` with Gameweeks up to ``final`` finished and checked, Fakesson the
+    most captained, and Strikewell flagged injured (news the regex reads) or fit."""
+    bootstrap = recorded("bootstrap-static")
+    for event in bootstrap["events"]:
+        if event["id"] <= final:
+            event.update(finished=True, data_checked=True, most_captained=FAKESSON)
+    if injured:
+        [element] = [e for e in bootstrap["elements"] if e["id"] == STRIKEWELL]
+        element.update(
+            status="i",
+            news="Knee injury - Expected back 21 Nov",
+            chance_of_playing_this_round=0,
+            chance_of_playing_next_round=0,
+        )
+    bot.fpl.respond("bootstrap-static/", answer(bootstrap))
+
+
+def live(bot: BotHarness, gameweek: int, points: Mapping[int, int]) -> None:
+    """``event/{gameweek}/live/``: only the Footballers in ``points`` played."""
+    data = recorded("event/10/live")
+    stats = data["elements"][0]["stats"]
+    data["elements"] = [
+        {"id": f, "stats": {**stats, "minutes": 90, "total_points": p}} for f, p in points.items()
+    ]
+    bot.fpl.respond(f"event/{gameweek}/live/", answer(data))
+
+
+async def deadline_job(bot: BotHarness, gameweek: int) -> None:
+    async def reference(fpl: FplSource) -> None:
+        await bot.app.reference.refresh(fpl, max_age=timedelta(0))
+
+    assert await bot.run_job("reference", reference)
+    assert await bot.run_job("footballer-stats", bot.app.footballer_stats.backfill_job())
+    assert await bot.run_job("xp", bot.app.xp.before_deadline(gameweek))
+
+
+async def test_every_view_renders_after_two_gameweeks_run_by_the_jobs(bot: BotHarness) -> None:
+    fixtures = recorded("fixtures")
+    [gw11] = [f for f in fixtures if f["id"] == 101]
+    fixtures.append({**gw11, "id": 111, "event": 12, "kickoff_time": "2026-11-28T12:30:00Z"})
+    bot.fpl.respond("fixtures/", answer(fixtures))
+    played_points = {STRIKEWELL: 10, BENCHWOOD: 6, PLACEHOLDER: 1}
+    bootstrap_after(bot, 10, injured=True)
+    bot.clock.move_to(datetime(2026, 11, 21, 9, 30, tzinfo=UTC))
+    await deadline_job(bot, 11)
+    live(bot, 11, played_points)
+    bootstrap_after(bot, 11, injured=False)
+    bot.clock.move_to(datetime(2026, 11, 28, 9, 30, tzinfo=UTC))
+    await deadline_job(bot, 12)
+    live(bot, 12, played_points)
+    bootstrap_after(bot, 12, injured=False)
+    bot.clock.move_to(datetime(2026, 11, 29, 18, 0, tzinfo=UTC))
+    await bot.start_scheduling(price_history=False)
+    await bot.advance(timedelta(hours=2))
+
+    xp = await ask(bot, "/accuracy xp")
+    captain = await ask(bot, "/accuracy captain")
+    scout = await ask(bot, "/accuracy scout")
+    price = await ask(bot, "/accuracy price")
+
+    assert "Season to date · 2 Gameweeks · 6 Footballer-Gameweeks" in xp
+    # FPL's ep_next: 5.4, 2.0 and 1.2 against 10, 6 and 1 points, both times.
+    assert xp.count("ep_next  2.93 · 1.00") == 3
+    assert "GW12 (Baseline)" in captain
+    assert captain.count("FPL most captained: Fakesson 0") == 2
+    assert captain.count("ep_next: Fakesson 0") == 2
+    assert "All overrides: 1 Footballer-Gameweek over 1 Gameweek" in scout
+    assert "Claude bar: NOT met." in scout
+    assert price.startswith("Price predictor accuracy")

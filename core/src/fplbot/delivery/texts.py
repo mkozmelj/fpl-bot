@@ -819,6 +819,21 @@ def claude_overrides(live: bool) -> str:
     return f"Claude overrides are {'on' if live else 'off'}."
 
 
+def accuracy_bar_changed(
+    beating: bool,
+    gameweek: int,
+    mae: tuple[float | None, float | None],
+    rank_correlation: tuple[float | None, float | None],
+) -> str:
+    """The owner's DM. ``mae``, ``rank_correlation``: (Core, ep_next), season to ``gameweek``."""
+    change = "now beats ep_next" if beating else "no longer beats ep_next on both"
+    return (
+        f"Core {change} on the season to date (to GW{gameweek}): MAE {_figure(mae[0])} against "
+        f"{_figure(mae[1])}, rank correlation {_figure(rank_correlation[0])} against "
+        f"{_figure(rank_correlation[1])}. /accuracy xp has the detail."
+    )
+
+
 def _count(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
 

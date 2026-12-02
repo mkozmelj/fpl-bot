@@ -34,6 +34,7 @@ from fplbot.delivery.xp import XpReader
 from fplbot.explain.api import ClaudeApi
 from fplbot.explain.claude import Claude
 from fplbot.explain.live import AnthropicClaudeApi
+from fplbot.jobs.accuracy_bar import AccuracyBar
 from fplbot.jobs.backfill import JOB_NAME as BACKFILL_JOB
 from fplbot.jobs.backfill import backfill_member
 from fplbot.jobs.elite import ELITE_DESIGN, EliteDesign, EliteSampler
@@ -456,6 +457,15 @@ class FplBotApp:
                 clock=self.clock, store=self.scout_store, completions=self.completions
             ).plan
         )
+        # One owner DM when the Core model starts or stops beating ep_next live (ticket 58).
+        self.accuracy_bar = AccuracyBar(
+            clock=self.clock,
+            reader=self.accuracy_reader,
+            completions=self.completions,
+            send=send_to_owner,
+            model_in_use=model_in_use,
+        )
+        self.scheduler.add(self.accuracy_bar.plan)
         self.scheduler.add(self.price_archive.plan)
         self.scheduler.add(
             daily(MEMBER_BACKUP_JOB, self.member_backup.run, MEMBER_BACKUP_AT, UK_ZONE)
