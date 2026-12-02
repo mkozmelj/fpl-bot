@@ -4,8 +4,8 @@
 
 Downloads what the cache lacks (vaastav history, football-data.co.uk CSVs), walks 2024/25 (the
 tuning season) and 2025/26 (the untouched check) forward, and writes the Markdown report
-(default ``<cache-dir>/report.md``). ``--offline`` never downloads; ``--tune`` adds the xP
-settings grid on 2024/25 (a few minutes on the real seasons).
+(default ``<cache-dir>/report.md``). ``--offline`` never downloads; ``--tune`` adds the xP and
+team-strength settings grid on 2024/25 (several minutes on the real seasons).
 """
 
 import argparse
@@ -18,7 +18,7 @@ import httpx
 
 from fplbot.backtest.advice_grid import GridTable, advice_grid
 from fplbot.backtest.files import DEFAULT_CACHE_DIR, Fetch, MissingFiles, ensure
-from fplbot.backtest.ratings import FLAT_RATINGS, TeamRatings
+from fplbot.backtest.ratings import FITTED_RATINGS, TeamRatings
 from fplbot.backtest.report import SeasonResult, render, season_result
 from fplbot.backtest.season import SeasonDataError, load_season
 from fplbot.backtest.tune import TuningRow, tune
@@ -33,7 +33,7 @@ def main(
     argv: Sequence[str],
     *,
     fetch: Fetch | None = None,
-    ratings: TeamRatings = FLAT_RATINGS,
+    ratings: TeamRatings = FITTED_RATINGS,
 ) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m fplbot backtest",
@@ -42,7 +42,7 @@ def main(
     parser.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
     parser.add_argument("--report", type=Path, help="default: <cache-dir>/report.md")
     parser.add_argument("--offline", action="store_true", help="never download")
-    parser.add_argument("--tune", action="store_true", help="add the xP settings grid")
+    parser.add_argument("--tune", action="store_true", help="add the settings grid (2024/25 only)")
     args = parser.parse_args(argv)
     cache: Path = args.cache_dir
     out: Path = args.report or cache / "report.md"

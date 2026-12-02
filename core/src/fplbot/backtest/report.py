@@ -19,6 +19,7 @@ class SeasonResult:
     season: str  # "2024-25"
     role: str  # "tuning season" or "check season"
     deadlines: int
+    left_out: tuple[int, ...]  # deadlines' Gameweeks without ep_next, in no score
     scores: Mapping[tuple[str, int], Score | None]  # (predictor, horizon)
     buckets: Mapping[str, Buckets]
 
@@ -38,13 +39,16 @@ class SeasonResult:
 
 
 def season_result(season: Season, role: str, forecasts: Sequence[Forecast]) -> SeasonResult:
+    """Every predictor scored on the same deadlines: those with ``ep_next`` in the history."""
     predictors = [p for p in PREDICTORS if forecasts and p in forecasts[0].points]
+    scored = [f for f in forecasts if f.ep_next_published]
     return SeasonResult(
         season=season.season,
         role=role,
         deadlines=len(forecasts),
-        scores={(p, h): score(season, forecasts, p, h) for p in predictors for h in (1, *HORIZONS)},
-        buckets={p: buckets(season, forecasts, p) for p in predictors},
+        left_out=tuple(f.gameweek for f in forecasts if not f.ep_next_published),
+        scores={(p, h): score(season, scored, p, h) for p in predictors for h in (1, *HORIZONS)},
+        buckets={p: buckets(season, scored, p) for p in predictors},
     )
 
 
@@ -65,7 +69,7 @@ def render(
         *(_bar_line(r) for r in results),
         "",
         f"Generated {generated:%Y-%m-%d %H:%M} UTC by `python -m fplbot backtest`. "
-        f"Team ratings: {ratings}. xP settings: the defaults in `prediction/settings.py`.",
+        f"Team ratings: {ratings}. Settings: the defaults in `prediction/settings.py`.",
     ]
     for result in results:
         lines += _season_section(result)
@@ -79,7 +83,7 @@ def render(
         for table in grid:
             lines += _grid_section(table)
     if tuning:
-        lines += ["", f"## xP settings grid, {tuning_label}", ""]
+        lines += ["", f"## Settings grid, {tuning_label}", ""]
         lines += [
             "The Core model on the next Gameweek, one setting changed at a time. Tune on this "
             "season only; move a default only on a clear win.",
@@ -88,7 +92,7 @@ def render(
             "|---|---:|---:|---:|",
         ]
         for row in tuning:
-            name = f"`{row.setting}`" if row.setting else "all defaults"
+            name = f"`{row.settings_class}.{row.setting}`" if row.setting else "all defaults"
             value = _number(row.value, 2) if row.value is not None else ""
             mae = _number(row.score.mae if row.score else None)
             rho = _number(row.score.rank_correlation if row.score else None)
@@ -115,7 +119,7 @@ def _season_section(result: SeasonResult) -> list[str]:
         "",
         f"## {result.label}",
         "",
-        f"{result.deadlines} deadlines walked forward.",
+        _deadlines_line(result),
         "",
         "### Next Gameweek",
         "",
@@ -146,6 +150,18 @@ def _season_section(result: SeasonResult) -> list[str]:
                 f"{_number(s.rank_correlation if s else None)} | {s.scored if s else 0} |"
             )
     return lines
+
+
+def _deadlines_line(result: SeasonResult) -> str:
+    walked = f"{result.deadlines} deadlines walked forward"
+    if not result.left_out:
+        return f"{walked}; all {result.deadlines} scored."
+    plural = "s" if len(result.left_out) > 1 else ""
+    gameweeks = ", ".join(str(gw) for gw in result.left_out)
+    return (
+        f"{walked}; {result.deadlines - len(result.left_out)} scored. Left out, as the history "
+        f"has no `ep_next` for them: Gameweek{plural} {gameweeks}."
+    )
 
 
 def _grid_section(table: GridTable) -> list[str]:

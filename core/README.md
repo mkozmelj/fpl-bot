@@ -11,7 +11,7 @@ core/
   pyproject.toml, uv.lock        uv project (Python 3.14, hashed lockfile)
   alembic.ini                    for the `alembic` CLI; URL comes from DATABASE_URL
   src/fplbot/
-    __main__.py                  `python -m fplbot [migrate]`
+    __main__.py                  `python -m fplbot [migrate | backtest]`
     app.py                       composition root (FplBotApp): config + swappable edges
     config.py                    environment config
     clock.py                     Clock protocol (now, sleep) + SystemClock
@@ -29,6 +29,11 @@ core/
                                  baseline.py, minutes.py, scoring.py (season rules),
                                  team_ratings.py (team strength, per-fixture expected goals),
                                  settings.py (every tunable), xp_table.py (output)
+    backtest/                    `python -m fplbot backtest` (owner tool, see below): files.py
+                                 (cache, downloads), season.py (vaastav history, what was
+                                 public before a deadline), ratings.py (team-ratings seam),
+                                 walk.py (walk-forward), evaluate.py, advice_grid.py, tune.py,
+                                 report.py, cli.py
     optimisation/                Phase 3, empty
     advice/                      pure decisions (Gaps, Rivals, Price alert)
     explain/                     Phase 2, empty
@@ -88,6 +93,26 @@ FPL_FIXTURES_DIR=/fixtures`. Railway builds the same `Dockerfile` from `main` af
 `FPL_SOURCE=live` (the default) calls the real FPL API through the polite client: at most 1
 request a second, a generic browser User-Agent, backoff on 429/5xx, never a retry on 403.
 
+## Backtest
+
+```sh
+cd core
+uv run python -m fplbot backtest           # about a minute; report in .backtest-cache/report.md
+uv run python -m fplbot backtest --tune    # adds the settings grid on 2024/25 (several minutes)
+```
+
+No secrets, database or bot configuration. The first run downloads vaastav's per-Gameweek history
+(2024/25, 2025/26, and 2023/24's totals for priors) and the football-data.co.uk season CSVs into
+`.backtest-cache/` (git-ignored; `--cache-dir` moves it, `--offline` never downloads). It walks
+each season forward, so a Gameweek's forecast reads only what was public before its deadline,
+and scores the Core model, the Baseline, `ep_next` and the last-5 average. The report opens with
+a "bar met / bar not met" line per season for the Core switch-over PR. 2024/25 is the tuning
+season, 2025/26 the untouched check: tune only on 2024/25. vaastav has no `ep_next` (`xP` 0.0)
+for most 2025/26 Gameweeks; those deadlines are left out of every score and the report lists
+them. Never commit the cache or any CSV from it: CI fails on a tracked CSV (other than the
+synthetic `tests/fixtures/football-data/` fixture). Tests (`tests/test_backtest.py`) write a tiny
+synthetic season into a temporary cache and run the CLI offline.
+
 ## Tests, lint, types
 
 ```sh
@@ -125,7 +150,8 @@ async def test_example(bot: BotHarness) -> None:
 
 The one approved exception (spec 43) is the xP model: `tests/test_xp_model.py` and
 `tests/test_xp_baseline.py` call `core_xp` / `baseline_xp` directly with small hand-built
-snapshots, with no bot or database.
+snapshots, with no bot or database. The backtest is an owner tool outside the bot: its tests go
+through its CLI and, for the no-leakage check, its pure `walk_forward`.
 
 Helpers: `bot.owner`, `bot.private_chat(user_id)`, `bot.group_chat(chat_id, user_id)`,
 `chat.send(text)` (feeds a Telegram update and waits for it to be handled), `bot.advance(delta)`,

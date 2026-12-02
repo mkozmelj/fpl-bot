@@ -1,19 +1,24 @@
 """Where team ratings plug into the backtest.
 
 The Core model reads each fixture's expected goals from the snapshot (``FixtureIn.*_expected_
-goals``). In production ticket 46's fit fills them; in the backtest a ``TeamRatings`` fills them
-from a ``SeasonView``, which holds only results over before the deadline and finished
-Gameweeks' FPL stats, so a fit plugged in here cannot see the future.
+goals``). A ``TeamRatings`` fills them from a ``SeasonView``, which holds only results over before
+the deadline and finished Gameweeks' FPL stats, so a fit plugged in here cannot see the future.
 
-``FLAT_RATINGS`` is the stand-in until ticket 46's fit (``prediction/team_ratings.py``) is wired
-in: it leaves every fixture unrated, so the model falls back to the same expected goals for
-every side (the league mean, ``XpSettings.fallback_team_goals``).
+``FittedRatings`` is the production fit (ticket 46): the same evidence the daily odds job builds
+(``jobs.odds.match_evidence``: football-data.co.uk scores, closing odds and match xG, plus FPL
+xG per club and Gameweek) and the same ``prediction.team_ratings.team_strength``, fitted as of the
+deadline.
 """
 
+from dataclasses import replace
 from typing import Protocol
 
 from fplbot.backtest.season import SeasonView
+from fplbot.jobs.odds import match_evidence
+from fplbot.prediction.settings import DEFAULT_RATING_SETTINGS, RatingSettings
 from fplbot.prediction.snapshot import FixtureIn
+from fplbot.prediction.team_ratings import ScheduledFixture, team_strength
+from fplbot.store.reference import FixtureInfo
 
 
 class TeamRatings(Protocol):
@@ -28,13 +33,45 @@ class TeamRatings(Protocol):
         ...
 
 
-class FlatRatings:
+class FittedRatings:
     description = (
-        "flat stand-in: every side the same expected goals (ticket 46's fit not wired in yet)"
+        "ticket 46's fit (`prediction/team_ratings.py`) from football-data.co.uk results and "
+        "closing odds plus FPL xG, refitted at every deadline"
     )
 
+    def __init__(self, settings: RatingSettings = DEFAULT_RATING_SETTINGS) -> None:
+        self.settings = settings
+
     def rate(self, view: SeasonView) -> tuple[FixtureIn, ...]:
-        return view.fixtures
+        fixtures = [
+            FixtureInfo(
+                id=f.id,
+                gameweek=f.gameweek,
+                kickoff=f.kickoff,
+                home_club_id=f.home_club_id,
+                away_club_id=f.away_club_id,
+                finished=f.gameweek < view.gameweek,
+                home_score=None,  # FPL's scores are not in the view; the CSV has them
+                away_score=None,
+            )
+            for f in view.fixtures
+        ]
+        evidence = match_evidence(view.matches, view.clubs, fixtures, view.club_expected_goals)
+        strength = team_strength(
+            view.clubs,
+            evidence,
+            [ScheduledFixture(f.id, f.home_club_id, f.away_club_id) for f in view.fixtures],
+            view.deadline,
+            self.settings,
+        )
+        return tuple(
+            replace(
+                f,
+                home_expected_goals=(goals := strength.fixture(f.id)).home_expected_goals,
+                away_expected_goals=goals.away_expected_goals,
+            )
+            for f in view.fixtures
+        )
 
 
-FLAT_RATINGS: TeamRatings = FlatRatings()
+FITTED_RATINGS: TeamRatings = FittedRatings()

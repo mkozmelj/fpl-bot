@@ -1,6 +1,6 @@
 """Every tunable of the xP model, the Baseline, team strength and the captain and bench advice,
-in one place (spec 43, story 7). The backtest (ticket 48) tunes these on 2024/25; change them here, never in
-the logic.
+in one place (spec 43, story 7). The backtest (ticket 48) tunes these on 2024/25; change them
+here, never in the logic.
 
 Rates are per 90 minutes. A "pseudo-90s" strength is how many full matches of evidence the prior
 is worth: a Footballer with that many 90s of his own data sits halfway between his own rate and

@@ -7,13 +7,16 @@ deadline.
 - the Footballers listed at the deadline (club, position, FPL's ``ep_next`` for the Gameweek);
 - the fixture schedule, without scores;
 - the per-Gameweek stats of finished Gameweeks only (before the predicted one);
-- the football-data.co.uk results of matches over before the deadline;
+- each club's FPL expected goals per finished Gameweek;
+- the football-data.co.uk results (score, closing odds, match xG) of matches over before the
+  deadline;
 - last season's totals (the priors).
 
 vaastav's files (https://github.com/vaastav/Fantasy-Premier-League, ``data/<season>/``):
 ``gws/merged_gw.csv`` has one row per Footballer per fixture, with FPL's expected points for
 that Gameweek as ``xP``; ``players_raw.csv`` the season's Footballers and totals (``code`` is
 FPL's stable ID across seasons); ``teams.csv`` and ``fixtures.csv`` the clubs and schedule.
+The football-data.co.uk CSV is parsed by ticket 46's ``sources.football_data.matches_in``.
 """
 
 import csv
@@ -23,16 +26,19 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from fplbot.backtest.files import football_data_path, previous_season, vaastav_path
 from fplbot.prediction.scoring import Position
 from fplbot.prediction.snapshot import FixtureIn, FootballerIn, GameweekStatsIn, PriorIn
+from fplbot.sources.football_data import (
+    FootballDataBadData,
+    FootballDataMatch,
+    club_id_of,
+    matches_in,
+)
 
 DEADLINE_BEFORE_KICKOFF = timedelta(minutes=90)  # FPL's deadline before a Gameweek's first match
 MATCH_OVER_AFTER = timedelta(hours=2, minutes=30)  # a result is public this long after kickoff
-LATEST_KICKOFF = (22, 0)  # assumed UK kickoff for a result without a time: the latest plausible
-UK = ZoneInfo("Europe/London")
 
 _POSITIONS: Mapping[str, Position] = {
     "1": "GKP",
@@ -44,13 +50,6 @@ _POSITIONS: Mapping[str, Position] = {
     "DEF": "DEF",
     "MID": "MID",
     "FWD": "FWD",
-}
-# football-data.co.uk club names that differ from FPL's ``teams.csv`` names.
-FOOTBALL_DATA_ALIASES: Mapping[str, str] = {
-    "man united": "man utd",
-    "tottenham": "spurs",
-    "nottingham forest": "nott'm forest",
-    "sheffield united": "sheffield utd",
 }
 _SUMMED = (
     "total_points",
@@ -84,26 +83,14 @@ class HistoryRow:
 
 
 @dataclass(frozen=True)
-class MatchResult:
-    """A football-data.co.uk result. ``columns`` is the rest of the row (closing odds, and match
-    xG from 2026/27) for the team-ratings fit; it is held in memory only, never stored."""
-
-    kickoff: datetime  # UTC
-    home_club_id: int
-    away_club_id: int
-    home_goals: int
-    away_goals: int
-    columns: Mapping[str, str]
-
-
-@dataclass(frozen=True)
 class Season:
     season: str  # "2024-25"
     last_gameweek: int
+    clubs: Mapping[int, str]  # FPL's club names, by club ID
     positions: Mapping[int, Position]  # by Footballer ID
     fixtures: tuple[FixtureIn, ...]
     history: tuple[HistoryRow, ...]
-    matches: tuple[MatchResult, ...]
+    matches: tuple[FootballDataMatch, ...]  # football-data.co.uk, in kickoff order
     priors: Mapping[int, PriorIn]  # last season's totals, by this season's Footballer ID
 
     def deadline(self, gameweek: int) -> datetime:
@@ -142,10 +129,13 @@ class SeasonView:
     gameweek: int  # the Gameweek predicted first
     deadline: datetime
     last_gameweek: int
+    clubs: Mapping[int, str]  # FPL's club names, by club ID
     footballers: tuple[FootballerIn, ...]
     fixtures: tuple[FixtureIn, ...]  # the schedule, no scores
     stats: tuple[GameweekStatsIn, ...]  # Gameweeks before ``gameweek`` only
-    matches: tuple[MatchResult, ...]  # over before the deadline
+    # FPL expected goals summed over a club's Footballers, by (Gameweek, club), before ``gameweek``
+    club_expected_goals: Mapping[tuple[int, int], float]
+    matches: tuple[FootballDataMatch, ...]  # over before the deadline
     priors: Mapping[int, PriorIn]
 
 
@@ -153,11 +143,18 @@ def view_before(season: Season, gameweek: int) -> SeasonView:
     deadline = season.deadline(gameweek)
     clubs: dict[int, int] = {}
     ep_next: dict[int, float | None] = {}
+    club_xg: defaultdict[tuple[int, int], float] = defaultdict(float)
     for row in sorted(season.history, key=lambda r: r.gameweek):
         if row.gameweek <= gameweek:
             clubs[row.footballer_id] = row.club_id  # listed by then, at his latest club
         if row.gameweek == gameweek:
             ep_next[row.footballer_id] = row.ep_next
+        if row.gameweek < gameweek and row.stats.expected_goals is not None:
+            club_xg[row.gameweek, row.club_id] += row.stats.expected_goals
+    if not any(ep_next.values()):
+        # vaastav writes xP 0.0 for everyone in Gameweeks it failed to record (most of 2025/26):
+        # that is a missing ep_next, not FPL expecting nothing.
+        ep_next = {}
     footballers = tuple(
         FootballerIn(
             id=footballer_id,
@@ -172,9 +169,11 @@ def view_before(season: Season, gameweek: int) -> SeasonView:
         gameweek=gameweek,
         deadline=deadline,
         last_gameweek=season.last_gameweek,
+        clubs=season.clubs,
         footballers=footballers,
         fixtures=season.fixtures,
         stats=tuple(r.stats for r in season.history if r.gameweek < gameweek),
+        club_expected_goals=dict(club_xg),
         matches=tuple(m for m in season.matches if m.kickoff + MATCH_OVER_AFTER <= deadline),
         priors=season.priors,
     )
@@ -185,7 +184,8 @@ def view_before(season: Season, gameweek: int) -> SeasonView:
 
 def load_season(cache: Path, season: str) -> Season:
     teams = _read(cache / vaastav_path(season, "teams.csv"))
-    club_ids = {_text(row, "name", "teams.csv").lower(): _int(row, "id") for row in teams}
+    clubs = {_int(row, "id"): _text(row, "name", "teams.csv") for row in teams}
+    club_ids = {name.lower(): club for club, name in clubs.items()}
     players = _read(cache / vaastav_path(season, "players_raw.csv"))
     positions: dict[int, Position] = {
         _int(row, "id"): _POSITIONS[row["element_type"]]
@@ -202,10 +202,11 @@ def load_season(cache: Path, season: str) -> Season:
     return Season(
         season=season,
         last_gameweek=max(f.gameweek for f in fixtures),
+        clubs=clubs,
         positions=positions,
         fixtures=fixtures,
         history=history,
-        matches=_matches(_read(cache / football_data_path(season)), club_ids, season),
+        matches=_matches(cache / football_data_path(season), clubs, season),
         priors=_priors(players, previous),
     )
 
@@ -270,11 +271,16 @@ def _history(
     positions: Mapping[int, Position],
 ) -> tuple[HistoryRow, ...]:
     grouped: defaultdict[tuple[int, int], list[Mapping[str, str]]] = defaultdict(list)
+    seen: set[tuple[int, int, str | None]] = set()
     for row in rows:
         footballer_id = _int(row, "element")
         if footballer_id not in positions:
             continue  # an Assistant Manager (2024/25), not a Footballer
         gameweek = _int(row, "GW") if row.get("GW") else _int(row, "round")
+        fixture = (footballer_id, gameweek, row.get("fixture"))
+        if fixture in seen:
+            continue  # vaastav's 2025/26 file repeats a few rows; a fixture counts once
+        seen.add(fixture)
         grouped[footballer_id, gameweek].append(row)
     history: list[HistoryRow] = []
     for (footballer_id, gameweek), fixtures in sorted(grouped.items()):
@@ -348,42 +354,20 @@ def _priors(
     return priors
 
 
-def _matches(
-    rows: Iterable[Mapping[str, str]], club_ids: Mapping[str, int], season: str
-) -> tuple[MatchResult, ...]:
-    matches: list[MatchResult] = []
-    for row in rows:
-        if not row.get("HomeTeam") or not row.get("FTHG") or not row.get("FTAG"):
-            continue  # a blank line, or not played
-        home, away = (_club(row[side], club_ids, season) for side in ("HomeTeam", "AwayTeam"))
-        matches.append(
-            MatchResult(
-                kickoff=_kickoff(row),
-                home_club_id=home,
-                away_club_id=away,
-                home_goals=_int(row, "FTHG"),
-                away_goals=_int(row, "FTAG"),
-                columns=dict(row),
-            )
+def _matches(path: Path, clubs: Mapping[int, str], season: str) -> tuple[FootballDataMatch, ...]:
+    if not path.is_file():
+        raise SeasonDataError(f"{path} is missing")
+    try:
+        matches = matches_in(path.read_bytes())
+    except FootballDataBadData as error:
+        raise SeasonDataError(f"{path} lacks the date, club or score columns") from error
+    ids = {name: club for club, name in clubs.items()}
+    unknown = sorted(
+        {name for m in matches for name in (m.home, m.away) if club_id_of(name, ids) is None}
+    )
+    if unknown:  # the ratings would quietly lose these matches
+        raise SeasonDataError(
+            f"{season} football-data.co.uk clubs match no FPL club: {', '.join(unknown)} "
+            "(add them to the alias table in sources/football_data.py)"
         )
     return tuple(sorted(matches, key=lambda m: m.kickoff))
-
-
-def _club(name: str, club_ids: Mapping[str, int], season: str) -> int:
-    key = FOOTBALL_DATA_ALIASES.get(name.lower(), name.lower())
-    if key not in club_ids:
-        raise SeasonDataError(
-            f"{season} football-data.co.uk club {name!r} matches no FPL club: "
-            "add it to FOOTBALL_DATA_ALIASES"
-        )
-    return club_ids[key]
-
-
-def _kickoff(row: Mapping[str, str]) -> datetime:
-    date = _text(row, "Date", "E0.csv")
-    day = datetime.strptime(date, "%d/%m/%Y" if len(date) > 8 else "%d/%m/%y")
-    if row.get("Time"):
-        hour, minute = (int(part) for part in row["Time"].split(":"))
-    else:
-        hour, minute = LATEST_KICKOFF
-    return day.replace(hour=hour, minute=minute, tzinfo=UK).astimezone(UTC)

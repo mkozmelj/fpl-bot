@@ -16,7 +16,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 
-from fplbot.backtest.ratings import FLAT_RATINGS, TeamRatings
+from fplbot.backtest.ratings import FITTED_RATINGS, TeamRatings
 from fplbot.backtest.season import Season, SeasonView, view_before
 from fplbot.prediction.baseline import baseline_xp
 from fplbot.prediction.scoring import scoring_rules_for
@@ -44,11 +44,14 @@ class Forecast:
     points: Mapping[str, Mapping[int, tuple[float, ...]]]
     # The Core model's start probability in the deadline's Gameweek (0 in a blank)
     start_probability: Mapping[int, float]
+    # False when the history has no ``ep_next`` for the deadline's Gameweek, so the comparison
+    # the bar rests on can't be made there
+    ep_next_published: bool = True
 
 
 def walk_forward(
     season: Season,
-    ratings: TeamRatings = FLAT_RATINGS,
+    ratings: TeamRatings = FITTED_RATINGS,
     settings: XpSettings = DEFAULT_SETTINGS,
     *,
     baseline: bool = True,
@@ -63,7 +66,7 @@ def walk_forward(
 
 def forecast(
     view: SeasonView,
-    ratings: TeamRatings = FLAT_RATINGS,
+    ratings: TeamRatings = FITTED_RATINGS,
     settings: XpSettings = DEFAULT_SETTINGS,
     *,
     baseline: bool = True,
@@ -119,6 +122,7 @@ def forecast(
             )
             for f in view.footballers
         },
+        ep_next_published=any(f.ep_next is not None for f in view.footballers),
     )
 
 

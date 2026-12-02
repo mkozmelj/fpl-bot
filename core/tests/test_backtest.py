@@ -19,11 +19,17 @@ from tests.backtest_season import write_season
 SEASONS = ("2024-25", "2025-26")
 
 
+def _no_ep_next_in_gameweek_4(row: dict[str, object]) -> None:
+    """vaastav's 2025/26 history has ``xP`` 0.0 for every Footballer in most Gameweeks."""
+    if str(row["GW"]) == "4" and str(row["kickoff_time"]).startswith("2025"):
+        row["xP"] = "0.0"
+
+
 @pytest.fixture(scope="module")
 def cache(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path = tmp_path_factory.mktemp("backtest-cache")
     for n, season in enumerate(SEASONS):
-        write_season(path, season, seed=n)
+        write_season(path, season, seed=n, alter_history=_no_ep_next_in_gameweek_4)
     return path
 
 
@@ -46,6 +52,15 @@ def test_report_states_the_bar_for_each_season(report: str) -> None:
     for line in bar_lines:
         assert ("bar met**" in line) != ("bar not met**" in line)
     assert "beat `ep_next` on both MAE and rank correlation" in report
+
+
+def test_deadlines_without_ep_next_are_left_out_of_the_scores(report: str) -> None:
+    tuning, check = report.split("## 2024/25 (tuning season)")[1].split("## 2025/26")
+    assert "10 deadlines walked forward; all 10 scored." in tuning
+    assert (
+        "10 deadlines walked forward; 9 scored. Left out, as the history has no `ep_next` "
+        "for them: Gameweek 4." in check
+    )
 
 
 def test_report_scores_every_predictor_at_the_next_gameweek_and_each_horizon(report: str) -> None:
@@ -86,6 +101,7 @@ def test_scores_count_only_footballers_who_appeared() -> None:
     season = Season(
         season="2025-26",
         last_gameweek=1,
+        clubs={1: "Northbridge", 2: "Eastvale"},
         positions={1: "MID", 2: "MID", 3: "MID", 4: "MID"},
         fixtures=(FixtureIn(1, 1, home_club_id=1, away_club_id=2, kickoff=kickoff),),
         history=(played(1, 2, 90), played(2, 6, 90), played(3, 0, 0), played(4, 5, 30)),
@@ -166,6 +182,8 @@ def test_no_data_after_a_deadline_reaches_that_gameweeks_forecast(tmp_path: Path
 
     assert before == after
     assert seen_real.seen == seen_rewritten.seen
+    # The same with ticket 46's team-strength fit, which the real run uses.
+    assert walk_forward(real, gameweeks=[gameweek]) == walk_forward(rewritten, gameweeks=[gameweek])
     assert seen_real.seen[0].matches  # the fit saw results, all over by the deadline
     assert all(m.kickoff < deadline for m in seen_real.seen[0].matches)
     # The control: the next deadline sees the rewritten Gameweek, so the walk can tell.
