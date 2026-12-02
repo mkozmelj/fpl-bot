@@ -7,13 +7,18 @@ import logging
 from collections.abc import Sequence
 from datetime import timedelta
 
+from fplbot.advice.captain import elite_cohort
+from fplbot.advice.captain_report import CaptainPicks, captain_picks
+from fplbot.advice.outlook import FixtureOutlook, Outlook
 from fplbot.advice.price_accuracy import price_accuracy
 from fplbot.advice.xp_accuracy import PREDICTORS, GameweekResult, bar, score
 from fplbot.clock import UK_ZONE, Clock
 from fplbot.delivery import texts
-from fplbot.delivery.accuracy_data import AccuracyReader, result
+from fplbot.delivery.accuracy_data import AccuracyReader, DeadlineForecast, result
 from fplbot.delivery.price_accuracy import render_accuracy
+from fplbot.store.elite import EliteStore
 from fplbot.store.price_history import PriceHistoryStore
+from fplbot.store.reference import ReferenceStore
 from fplbot.store.seasons import season_of
 
 log = logging.getLogger(__name__)
@@ -23,9 +28,17 @@ MESSAGE_LIMIT = 4096  # Telegram's
 
 class Accuracy:
     def __init__(
-        self, *, clock: Clock, price_history: PriceHistoryStore, reader: AccuracyReader
+        self,
+        *,
+        clock: Clock,
+        price_history: PriceHistoryStore,
+        reader: AccuracyReader,
+        reference: ReferenceStore,
+        elite: EliteStore,
     ) -> None:
         self._clock = clock
+        self._reference = reference
+        self._elite = elite
         self._price_history = price_history
         self._reader = reader
 
@@ -37,6 +50,8 @@ class Accuracy:
                 blocks = [await self._price(season)]
             case "xp":
                 blocks = await self._xp(season)
+            case "captain":
+                blocks = await self._captain(season)
             case _:
                 return [texts.ACCURACY_VIEWS]
         log.info("accuracy report shown")
@@ -63,6 +78,77 @@ class Accuracy:
             title = texts.xp_accuracy_gameweek(latest.gameweek, len(latest.scored))
             blocks.append("\n".join([title, *_scores([latest])]))
         return blocks
+
+    async def _captain(self, season: str) -> list[str]:
+        forecasts = await self._reader.forecasts(season)
+        if not forecasts:
+            return [texts.CAPTAIN_REPORT_EMPTY]
+        most_captained = await self._reference.most_captained(season)
+        # No Member's rank: the cohort an unranked Manager is compared with.
+        cohort = elite_cohort(None)
+        picks: list[tuple[DeadlineForecast, CaptainPicks]] = []
+        for forecast in forecasts:
+            # What the deadline run's moment had: the previous deadline's sample.
+            figures = await self._elite.figures(season, forecast.gameweek - 1, cohort)
+            shares = (
+                None if figures is None else {f: s.captain for f, s in figures.footballers.items()}
+            )
+            ep_next = {
+                f.footballer_id: f.ep_next for f in forecast.footballers if f.ep_next is not None
+            }
+            chosen = captain_picks(
+                _candidates(forecast), shares, ep_next, most_captained.get(forecast.gameweek)
+            )
+            picks.append((forecast, chosen))
+        names = await self._reference.footballer_names(
+            season, {f for _, chosen in picks for f in _in_order(chosen) if f is not None}
+        )
+        blocks = [texts.captain_report_header(season, cohort), _captain_totals(picks)]
+        for forecast, chosen in reversed(picks):
+            lines = [texts.captain_report_gameweek(forecast.gameweek, forecast.run.model_in_use)]
+            for who, footballer in zip(texts.CAPTAIN_PICKS, _in_order(chosen), strict=True):
+                if footballer is None:
+                    lines.append(texts.captain_report_unknown(who))
+                else:
+                    name = names.get(footballer, f"#{footballer}")
+                    lines.append(texts.captain_report_pick(who, name, forecast.points(footballer)))
+            blocks.append("\n".join(lines))
+        return blocks
+
+
+def _in_order(picks: CaptainPicks) -> tuple[int | None, ...]:
+    """In the order of ``texts.CAPTAIN_PICKS``."""
+    return (picks.bot, picks.top_xp, picks.most_captained, picks.ep_next)
+
+
+def _captain_totals(picks: Sequence[tuple[DeadlineForecast, CaptainPicks]]) -> str:
+    """Each pick's points summed over the Gameweeks that have all four."""
+    complete = [
+        [forecast.points(f) for f in _in_order(chosen) if f is not None]
+        for forecast, chosen in picks
+        if None not in _in_order(chosen)
+    ]
+    totals = [sum(column) for column in zip(*complete, strict=True)]
+    return texts.captain_report_season(len(complete), totals)
+
+
+def _candidates(forecast: DeadlineForecast) -> list[Outlook]:
+    """Every Footballer of the run in its Gameweek, with the xP of the model then in use."""
+    core = forecast.run.model_in_use == "core"
+    return [
+        Outlook(
+            footballer.footballer_id,
+            position=None,
+            starter=True,
+            fixtures=tuple(
+                FixtureOutlook(
+                    row.fixture_id, row.start_probability, row.core_xp if core else row.baseline_xp
+                )
+                for row in forecast.fixtures.get(footballer.footballer_id, ())
+            ),
+        )
+        for footballer in forecast.footballers
+    ]
 
 
 def _scores(results: Sequence[GameweekResult]) -> list[str]:

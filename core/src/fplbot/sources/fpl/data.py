@@ -52,6 +52,8 @@ class FplGameweek:
     deadline: datetime
     finished: bool
     data_checked: bool
+    # The Footballer most Managers captained; FPL gives it once the deadline has passed.
+    most_captained: int | None = None
 
 
 @dataclass(frozen=True)

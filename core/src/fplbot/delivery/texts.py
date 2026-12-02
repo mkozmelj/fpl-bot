@@ -716,6 +716,46 @@ def xp_accuracy_bar(beating: bool) -> str:
     return f"Core is {'' if beating else 'not '}beating ep_next on both."
 
 
+CAPTAIN_REPORT_EMPTY = (
+    "Captain report: nothing scored yet. A Gameweek is scored once it is final, if its "
+    "deadline -90 xP run was made."
+)
+CAPTAIN_PICKS = ("Bot", "Top xP", "FPL most captained", "ep_next")
+
+
+def captain_report_header(season: str, cohort: str) -> str:
+    return (
+        f"Captain report · {season}\n"
+        "Each pick's points in the Gameweek, not doubled. Bot: its Overall rank pick from every "
+        f"Footballer, ties broken by top {cohort} captain shares. xP is the deadline -90 run's, "
+        "from the model then in use."
+    )
+
+
+def captain_report_season(gameweeks: int, totals: Sequence[int]) -> str:
+    """``totals``: in the order of ``CAPTAIN_PICKS``; empty without a Gameweek to sum."""
+    header = f"Season to date · {_count(gameweeks, 'Gameweek')}"
+    if not totals:
+        return f"{header} with all four picks"
+    bot, top_xp, most_captained, ep_next = totals
+    return (
+        f"{header}\nBot {bot} · top xP {top_xp} · FPL most captained {most_captained} · "
+        f"ep_next {ep_next}"
+    )
+
+
+def captain_report_gameweek(gameweek: int, model: str) -> str:
+    return f"GW{gameweek} ({model_name(model)})"
+
+
+def captain_report_pick(who: str, name: str, points: int) -> str:
+    return f"{who}: {name} {points}"
+
+
+def captain_report_unknown(who: str) -> str:
+    return f"{who}: not published"
+
+
 def _count(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
 

@@ -277,6 +277,8 @@ class FplBotApp:
                     clock=self.clock,
                     price_history=self.price_history,
                     reader=self.accuracy_reader,
+                    reference=self.reference,
+                    elite=self.elite_store,
                 ),
                 on_settings_changed=lambda: self.scheduler.rebuild(),
                 on_goal_changed=lambda: self.followed_leagues.recompute_soon(),

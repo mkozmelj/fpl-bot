@@ -14,6 +14,7 @@ from datetime import timedelta
 from typing import Any
 
 from fplbot.sources.fpl import FplLiveFootballer, FplSource
+from fplbot.store.elite import EliteFigures, FootballerShares
 from fplbot.store.xp import XpFixtureRow, XpFootballerRow
 from tests.advice_world import answer, recorded
 from tests.harness import BotHarness
@@ -208,5 +209,71 @@ async def test_xp_before_any_deadline_run_gameweek_is_final_says_nothing_is_scor
 
     assert await ask(bot, "/accuracy xp") == (
         "xP accuracy: nothing scored yet. A Gameweek is scored once it is final, if its "
+        "deadline -90 xP run was made."
+    )
+
+
+# --- captain -------------------------------------------------------------------------------
+
+
+async def elite_captains(bot: BotHarness, gameweek: int, shares: Mapping[int, float]) -> None:
+    """The top 100k's captain shares as sampled after ``gameweek``'s deadline."""
+    figures = EliteFigures(
+        cohort="100k",
+        gameweek=gameweek,
+        cohort_size=100_000,
+        target_size=1000,
+        sample_size=1000,
+        margin_of_error=0.03,
+        footballers={f: FootballerShares(0.5, 0.5, share, 0.5) for f, share in shares.items()},
+        chips={},
+    )
+    await bot.app.elite_store.save(SEASON, figures, bot.clock.now())
+
+
+async def test_captain_shows_each_picks_realised_points(bot: BotHarness) -> None:
+    await two_finished_gameweeks(bot)
+    # Benchwood is within the tie band of Strikewell on GW11's xP, and captained by more.
+    await elite_captains(bot, 10, {BENCHWOOD: 0.4, STRIKEWELL: 0.1})
+
+    assert await ask(bot, "/accuracy captain") == (
+        "Captain report · 2026-27\n"
+        "Each pick's points in the Gameweek, not doubled. Bot: its Overall rank pick from every "
+        "Footballer, ties broken by top 100k captain shares. xP is the deadline -90 run's, "
+        "from the model then in use.\n"
+        "\n"
+        "Season to date · 2 Gameweeks\n"
+        "Bot 18 · top xP 22 · FPL most captained 14 · ep_next 20\n"
+        "\n"
+        "GW12 (Baseline)\n"
+        "Bot: Strikewell 12\n"
+        "Top xP: Strikewell 12\n"
+        "FPL most captained: Strikewell 12\n"
+        "ep_next: Strikewell 12\n"
+        "\n"
+        "GW11 (Baseline)\n"
+        "Bot: Benchwood 6\n"
+        "Top xP: Strikewell 10\n"
+        "FPL most captained: Testkeeper 2\n"
+        "ep_next: Fakesson 8"
+    )
+
+
+async def test_captain_leaves_a_gameweek_without_all_four_picks_out_of_the_totals(
+    bot: BotHarness,
+) -> None:
+    await with_reference(bot, {11: TESTKEEPER})  # FPL gives no most-captained for GW12
+    await finished_gw11(bot)
+    await finished_gw12(bot)
+
+    report = await ask(bot, "/accuracy captain")
+
+    assert "Season to date · 1 Gameweek\nBot 10 · top xP 10 · FPL most captained 2" in report
+    assert "FPL most captained: not published" in report
+
+
+async def test_captain_before_anything_is_scored_says_so(bot: BotHarness) -> None:
+    assert await ask(bot, "/accuracy captain") == (
+        "Captain report: nothing scored yet. A Gameweek is scored once it is final, if its "
         "deadline -90 xP run was made."
     )
