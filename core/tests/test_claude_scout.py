@@ -5,7 +5,7 @@ It runs inside the deadline -90 xP run, before advice is computed. The default c
 """
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -88,14 +88,16 @@ async def test_without_leftovers_claude_is_not_asked(bot: BotHarness) -> None:
     await bot.give_claude_key()
     with_news(bot, {STRIKEWELL: "Knee injury - Unknown return date"})
     await ready(bot, GW11_RUN)
-    assert await scout_line(bot) == "Scout: not run yet"
+    assert await scout_line(bot) == "Scout: not run yet · calls today: 0"
 
     await deadline_run(bot)
 
     assert bot.claude.requests == []
     assert await done(bot)
     assert await claude_rows(bot) == []
-    assert await scout_line(bot) == "Scout (GW11): 0 news leftovers · 0 Claude overrides"
+    assert await scout_line(bot) == (
+        "Scout (GW11): 0 news leftovers · 0 Claude overrides · calls today: 0"
+    )
 
 
 async def test_leftovers_go_to_claude_once_and_only_into_the_shadow(bot: BotHarness) -> None:
@@ -123,7 +125,9 @@ async def test_leftovers_go_to_claude_once_and_only_into_the_shadow(bot: BotHarn
     current = await bot.app.xp_reader.current(SEASON)
     assert current is not None  # switched off: advice is as without Claude
     assert round(current.xp_in(11)[BENCHWOOD], 3) == round(moved.xp_none, 3)
-    assert await scout_line(bot) == "Scout (GW11): 1 news leftover · 1 Claude override"
+    assert await scout_line(bot) == (
+        "Scout (GW11): 1 news leftover · 1 Claude override · calls today: 1"
+    )
 
     await bot.restart()
     await deadline_run(bot)
@@ -131,6 +135,11 @@ async def test_leftovers_go_to_claude_once_and_only_into_the_shadow(bot: BotHarn
 
     assert len(bot.claude.requests) == 1
     assert len(await claude_rows(bot)) == 1
+
+    bot.clock.move_to(GW11_RUN + timedelta(days=1))
+    assert await scout_line(bot) == (
+        "Scout (GW11): 1 news leftover · 1 Claude override · calls today: 0"
+    )
 
 
 async def test_switched_on_the_deadline_advice_already_has_claudes_overrides(
@@ -165,7 +174,9 @@ async def test_only_news_changed_since_the_last_deadline_is_sent(bot: BotHarness
     assert [(n["footballer_id"], n["news"]) for n in sent_data(request.prompt)["news"]] == [
         (BENCHWOOD, LATE)
     ]
-    assert await scout_line(bot) == "Scout (GW12): 1 news leftover · 0 Claude overrides"
+    assert await scout_line(bot) == (
+        "Scout (GW12): 1 news leftover · 0 Claude overrides · calls today: 1"
+    )
 
 
 @pytest.mark.parametrize(
@@ -191,7 +202,9 @@ async def test_a_bad_reply_is_dropped_whole_and_not_retried(
     assert len(bot.claude.requests) == 1
     assert await claude_rows(bot) == []
     assert await done(bot)
-    assert await scout_line(bot) == "Scout (GW11): 1 news leftover · 0 Claude overrides"
+    assert await scout_line(bot) == (
+        "Scout (GW11): 1 news leftover · 0 Claude overrides · calls today: 1"
+    )
     assert KNOCK not in "\n".join(bot.logs)
 
 
@@ -204,4 +217,6 @@ async def test_without_a_key_the_job_completes_with_no_overrides(bot: BotHarness
     assert bot.claude.requests == []
     assert await done(bot)
     assert await claude_rows(bot) == []
-    assert await scout_line(bot) == "Scout (GW11): 1 news leftover · 0 Claude overrides"
+    assert await scout_line(bot) == (
+        "Scout (GW11): 1 news leftover · 0 Claude overrides · calls today: 0"
+    )

@@ -155,6 +155,8 @@ class FplBotApp:
             clock=self.clock,
             monthly_token_ceiling=config.claude_monthly_token_limit,
         )
+        # Scout overrides, their shadow and the "scout" job's counts (tickets 54, 56).
+        self.scout_store = ScoutStore(self.engine)
         self.status = OwnerStatus(
             clock=self.clock,
             started_at=self.started_at,
@@ -166,7 +168,7 @@ class FplBotApp:
             next_xp_runs=lambda now: self.xp.next_runs(now),
             claude=self.claude,
             claude_usage=self.claude_usage,
-            scout_runs=lambda season: self.scout_store.latest_run(season),
+            scout=self.scout_store,
         )
         self.members = MemberStore(self.engine)
 
@@ -206,8 +208,6 @@ class FplBotApp:
         # Team ratings and per-fixture expected goals, for the xP model (ticket 46).
         self.team_strength = TeamStrengthStore(self.engine)
 
-        # Scout overrides and their shadow (ticket 54).
-        self.scout_store = ScoutStore(self.engine)
         # What the owner's reports on the bot's own predictions score (ticket 58).
         self.accuracy_reader = AccuracyReader(xp=self.xp_store, stats=self.footballer_stats_store)
 

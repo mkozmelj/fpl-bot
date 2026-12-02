@@ -769,7 +769,8 @@ class ScoutOverride(Base):
 
 class ScoutRun(Base):
     """What the "scout" job (ticket 56) did for a Gameweek: how many changed news lines the
-    regex could not read, and how many Claude overrides came of them."""
+    regex could not read, how many Claude overrides came of them, and the UK day it called
+    Claude (NULL if it didn't)."""
 
     __tablename__ = "scout_runs"
 
@@ -777,6 +778,7 @@ class ScoutRun(Base):
     gameweek: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
     leftovers: Mapped[int] = mapped_column(SmallInteger)
     overrides: Mapped[int] = mapped_column(SmallInteger)
+    called_on: Mapped[date | None] = mapped_column(Date)
 
 
 class ScoutShadow(Base):

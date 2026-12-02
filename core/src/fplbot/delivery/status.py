@@ -3,8 +3,8 @@
 Uptime and deploy version, the last completion of each ingestion job, whether Neon answers,
 the database size, the last xP run with the model in use and the next scheduled ones
 (ticket 49), and whether Claude is configured, with today's ``/why`` calls and the month's
-tokens (ticket 55), and the latest Scout leftover count (ticket 56). Compute hours need a Neon
-API key, so they are not read (see store/usage.py).
+tokens (ticket 55), and the latest Scout leftover count (ticket 56) with today's Scout calls.
+Compute hours need a Neon API key, so they are not read (see store/usage.py).
 """
 
 import logging
@@ -16,7 +16,7 @@ from fplbot.delivery import texts
 from fplbot.delivery.xp import XpReader
 from fplbot.explain.claude import Claude
 from fplbot.store.completions import CompletionStore
-from fplbot.store.scout import ScoutRunInfo
+from fplbot.store.scout import ScoutStore
 from fplbot.store.seasons import season_of
 from fplbot.store.usage import ClaudeUsageStore, DatabaseUsage
 from fplbot.store.xp import XpStore, XpTrigger
@@ -28,9 +28,6 @@ MB = 1024 * 1024
 
 # The xP job's next scheduled runs after a moment: (trigger, when, Gameweek of a deadline run).
 type NextXpRuns = Callable[[datetime], Awaitable[list[tuple[XpTrigger, datetime, int | None]]]]
-
-# The "scout" job's counts for the latest Gameweek of a season it ran for.
-type LatestScoutRun = Callable[[str], Awaitable[ScoutRunInfo | None]]
 
 
 class OwnerStatus:
@@ -47,7 +44,7 @@ class OwnerStatus:
         next_xp_runs: NextXpRuns,
         claude: Claude,
         claude_usage: ClaudeUsageStore,
-        scout_runs: LatestScoutRun,
+        scout: ScoutStore,
     ) -> None:
         self._clock = clock
         self._started_at = started_at
@@ -59,7 +56,7 @@ class OwnerStatus:
         self._next_xp_runs = next_xp_runs
         self._claude = claude
         self._claude_usage = claude_usage
-        self._scout_runs = scout_runs
+        self._scout = scout
 
     async def report(self) -> str:
         uptime = _duration(self._clock.now() - self._started_at)
@@ -114,10 +111,12 @@ class OwnerStatus:
         )
 
     async def _scout_line(self) -> str:
-        run = await self._scout_runs(season_of(self._clock.now()))
+        now = self._clock.now()
+        run = await self._scout.latest_run(season_of(now))
+        calls = await self._scout.calls_on(now.astimezone(UK_ZONE).date())
         if run is None:
-            return texts.STATUS_SCOUT_NEVER
-        return texts.status_scout(run.gameweek, run.leftovers, run.overrides)
+            return texts.status_scout_never(calls)
+        return texts.status_scout(run.gameweek, run.leftovers, run.overrides, calls)
 
 
 def storage_share(size: int, limit: int) -> tuple[float, int, int]:

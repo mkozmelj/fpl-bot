@@ -1271,14 +1271,18 @@ def status_claude_unknown(configured: bool) -> str:
     return f"Claude: {'configured' if configured else 'not configured'} · usage unknown"
 
 
-STATUS_SCOUT_NEVER = "Scout: not run yet"
 STATUS_SCOUT_UNKNOWN = "Scout: unknown"
 
 
-def status_scout(gameweek: int, leftovers: int, overrides: int) -> str:
+def status_scout_never(calls: int) -> str:
+    return f"Scout: not run yet · calls today: {calls}"
+
+
+def status_scout(gameweek: int, leftovers: int, overrides: int, calls: int) -> str:
+    """``calls``: the Scout's calls to Claude today."""
     news = "news leftover" if leftovers == 1 else "news leftovers"
     claude = "Claude override" if overrides == 1 else "Claude overrides"
-    return f"Scout (GW{gameweek}): {leftovers} {news} · {overrides} {claude}"
+    return f"Scout (GW{gameweek}): {leftovers} {news} · {overrides} {claude} · calls today: {calls}"
 
 
 def claude_ceiling(tokens: int, ceiling: int) -> str:

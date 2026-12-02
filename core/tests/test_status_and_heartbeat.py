@@ -40,7 +40,7 @@ async def test_owner_status_shows_uptime_version_completions_and_neon(bot: BotHa
     assert re.fullmatch(r"Database size: \d+(\.\d)? MB of 1024 MB \(\d+%\)", lines[9]), lines[9]
     assert lines[10:] == [
         "Compute hours: not readable without a Neon API key; see the Neon console.",
-        "Scout: not run yet",
+        "Scout: not run yet · calls today: 0",
         "xP: never run · model in use: Baseline",  # the xP job is off in this test
         "Next xP runs: 20 Nov 06:30 UTC (morning), 21 Nov 09:30 UTC (deadline −90, GW11), "
         "and after each GW is final",
