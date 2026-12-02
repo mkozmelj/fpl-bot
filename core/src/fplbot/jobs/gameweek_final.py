@@ -7,7 +7,8 @@ that its points and league tables no longer change. The job then:
    ``jobs/footballer_stats.py``; skipped when already stored);
 2. refreshes each Member's history (``entry/{id}/history/``);
 3. recomputes the Followed leagues and refreshes their tables (``jobs/followed_leagues.py``),
-   which also drops leagues no Member follows any more;
+   which also drops leagues no Member follows any more and reads the history of the Rivals
+   beside each Mini-league Member;
 4. writes the ``gw_final`` completion row of each Gameweek it covered.
 
 It covers the last deadline's Gameweek and the one before (startup catch-up) when they are final

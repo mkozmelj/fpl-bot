@@ -12,7 +12,8 @@ exactly when it has at most 50 managers) and, for head-to-head leagues, the oppo
 and the next deadline's Gameweek. Nothing is written until everything is read, so a failed run
 leaves the previous tables in place. It runs on join and on a Goal change (``recompute_soon``)
 and from the Gameweek-final job after each Gameweek. Afterwards it reads the last deadline's
-picks of any Rival that has none yet (ticket 33, ``jobs/rival_picks.py``).
+picks of any Rival that has none yet (ticket 33, ``jobs/rival_picks.py``), and the history of
+the Rivals beside each Mini-league Member (ticket 52, ``jobs/rival_history.py``).
 """
 
 import asyncio
@@ -20,6 +21,7 @@ import logging
 from dataclasses import dataclass
 
 from fplbot.clock import Clock
+from fplbot.jobs.rival_history import RivalHistory
 from fplbot.jobs.rival_picks import RivalPicks
 from fplbot.jobs.runner import JobRunner, waiting_while_updating
 from fplbot.sources.fpl import (
@@ -68,9 +70,11 @@ class FollowedLeagues:
         leagues: LeagueStore,
         jobs: JobRunner,
         rival_picks: RivalPicks,
+        rival_history: RivalHistory,
     ) -> None:
         self._clock = clock
         self._rival_picks = rival_picks
+        self._rival_history = rival_history
         self._members = members
         self._reference = reference
         self._leagues = leagues
@@ -147,6 +151,7 @@ class FollowedLeagues:
         if last is not None:
             # New Rivals (a Member joined or switched Goal) get their last-deadline Squads.
             await self._rival_picks.fetch_missing(fpl, season, last.id)
+        await self._rival_history.fetch_missing(fpl, season)
 
     async def _read_league(
         self, fpl: FplSource, key: LeagueKey, followings: list[_Following]

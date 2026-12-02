@@ -53,6 +53,7 @@ from fplbot.store.schema import (
     PriceChange,
     PricePrediction,
     PriceSnapshot,
+    RivalGameweek,
     RivalPick,
     ScoutOverride,
     ScoutShadow,
@@ -113,6 +114,7 @@ def bootstrap_season(bootstrap: Mapping[str, Any]) -> str | None:
 # Member and Rival history (spec: "Member and Rival history is cleared at rollover").
 CLEARED_AT_ROLLOVER: tuple[type[Base], ...] = (
     RivalPick,
+    RivalGameweek,
     H2hOpponent,
     MemberLeague,
     LeagueStanding,

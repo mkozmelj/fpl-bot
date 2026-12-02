@@ -148,6 +148,15 @@ class AdviceSettings:
     sigma_full_gameweeks: int = 8
     # Behind in a Mini-league: a differential captain within this share of the top xP.
     differential_allowance: float = 0.10
+    # The Mini-league state, from z = lead / (sigma * sqrt(Gameweeks left)): ahead from
+    # ``ahead_z`` up, behind from ``behind_z`` down, close between. Hopeless is at most
+    # ``hopeless_z`` with no more than ``hopeless_gameweeks`` left. A differential captain is
+    # only offered with no more than ``differential_gameweeks`` left.
+    ahead_z: float = 1.0
+    behind_z: float = -1.0
+    hopeless_z: float = -2.0
+    hopeless_gameweeks: int = 4
+    differential_gameweeks: int = 6
     # A starter or sub less likely than this to start is likely to blank (/bench's warning).
     blank_start_probability: float = 0.5
 

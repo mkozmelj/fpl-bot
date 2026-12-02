@@ -17,7 +17,7 @@ bench 202, 207, 211, 213.
 
 import json
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from fplbot.sources.fpl import FplResponse, FplSource
@@ -47,13 +47,22 @@ def script_world(
     matches: Sequence[tuple[int, int, str]] = TWO_MATCHES,
     doubtful: Sequence[int] = (),
     clubs: Mapping[int, int] | None = None,
+    last_gameweek: int | None = None,
     chances: Mapping[int, int] | None = None,
 ) -> None:
     """``xp``: wanted GW11 xP by Footballer (others 0). ``matches``: GW11's (home club, away
     club, kickoff). ``clubs``: Footballers moved to another club. ``chances``: FPL's chance of
-    playing of other doubtful Footballers (``doubtful`` ones have 75%)."""
+    playing of other doubtful Footballers (``doubtful`` ones have 75%). ``last_gameweek``:
+    lengthen the recorded season (which ends at GW12) to this Gameweek."""
     chances = {**dict.fromkeys(doubtful, 75), **(chances or {})}
     bootstrap = recorded("bootstrap-static")
+    final = bootstrap["events"][-1]
+    start = datetime.fromisoformat(final["deadline_time"])
+    for number in range(final["id"] + 1, (last_gameweek or 0) + 1):
+        deadline = start + timedelta(weeks=number - final["id"])
+        bootstrap["events"].append(
+            {**final, "id": number, "deadline_time": deadline.strftime("%Y-%m-%dT%H:%M:%SZ")}
+        )
     club = bootstrap["teams"][0]
     bootstrap["teams"] += [
         {**club, "id": number, "name": f"Opponent {number}", "short_name": f"OP{number}"}
@@ -107,9 +116,18 @@ async def advised_member(
     clubs: Mapping[int, int] | None = None,
     chances: Mapping[int, int] | None = None,
     league: str | None = None,
+    last_gameweek: int | None = None,
 ) -> Chat:
     """Team 1001's Member in this world, with the Squad backfilled and an xP run stored."""
-    script_world(bot, xp, matches=matches, doubtful=doubtful, clubs=clubs, chances=chances)
+    script_world(
+        bot,
+        xp,
+        matches=matches,
+        doubtful=doubtful,
+        clubs=clubs,
+        chances=chances,
+        last_gameweek=last_gameweek,
+    )
     member = await member_with_goal(bot, user_id=2001, team_id=1001, league=league)
     await run_xp(bot)
     return member
