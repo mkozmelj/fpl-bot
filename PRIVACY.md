@@ -37,6 +37,8 @@ to Claude or any other AI service.
 - **`/why` inputs:** the advice being explained, as Footballer names, numbers (Expected points,
   chances to start, shares, points leads, Gameweeks) and tags saying what each reason rests on,
   including whether a Mini-league Goal changed the pick.
+- **FPL's news about Footballers**, once a Gameweek, for the lines the bot can't read itself:
+  Footballer ID, name, club and FPL's news text. Nothing about any Member.
 - **`/note` text** (once `/note` is available): the team news you type, with a list of candidate
   Footballers. It is sent as you wrote it, so don't put anything about yourself or other people
   in a note.

@@ -109,6 +109,17 @@ class PriceHistoryStore:
                 await session.execute(insert(FootballerNews).values(changed))
             return len(changed)
 
+    async def news_at(self, season: str, moment: datetime) -> dict[int, str]:
+        """Each logged Footballer's news text as of ``moment``."""
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(FootballerNews.footballer_id, FootballerNews.news)
+                .where(FootballerNews.season == season, FootballerNews.observed_at <= moment)
+                .distinct(FootballerNews.footballer_id)
+                .order_by(FootballerNews.footballer_id, FootballerNews.observed_at.desc())
+            )
+            return {row.footballer_id: row.news for row in rows}
+
     async def save_changes(self, season: str, changes: Iterable[FplPriceChange]) -> int:
         """Store the Price changes not stored yet; the number of new ones."""
         values = [

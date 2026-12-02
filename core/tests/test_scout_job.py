@@ -26,9 +26,18 @@ def json_response(data: Any) -> FplResponse:
     return FplResponse(200, json.dumps(data).encode(), {"content-type": "application/json"})
 
 
-def with_news(bot: BotHarness, footballer: int, status: str, news: str, *, final: int = 10) -> None:
+def with_news(
+    bot: BotHarness,
+    footballer: int,
+    status: str,
+    news: str,
+    *,
+    final: int = 10,
+    unread: int | None = None,
+) -> None:
     """``bootstrap-static`` shows ``footballer`` flagged ``status`` with ``news`` and no chance
-    of playing; Gameweeks up to ``final`` are finished and checked."""
+    of playing, and ``unread`` doubtful with news the regex can't read; Gameweeks up to
+    ``final`` are finished and checked."""
     bootstrap = json.loads(fpl_fixture("bootstrap-static/").body)
     [element] = [e for e in bootstrap["elements"] if e["id"] == footballer]
     chance = 0 if status in ("i", "s", "u") else None
@@ -38,6 +47,9 @@ def with_news(bot: BotHarness, footballer: int, status: str, news: str, *, final
         chance_of_playing_this_round=chance,
         chance_of_playing_next_round=chance,
     )
+    for other in bootstrap["elements"]:
+        if other["id"] == unread:
+            other.update(status="d", news="Being assessed after a knock")
     for event in bootstrap["events"]:
         if event["id"] <= final:
             event.update(finished=True, data_checked=True)
@@ -79,7 +91,7 @@ async def advice_xp(bot: BotHarness) -> dict[int, float]:
 
 
 async def claude_says(bot: BotHarness, footballer: int, change: float) -> None:
-    """A Claude-derived override for GW11, stored as ticket 56's job will."""
+    """A Claude-derived override for GW11, as the "scout" job stores it."""
     await bot.app.scout.save_claude(
         SEASON, 11, [(Override(footballer, start_probability_change=change), "high")]
     )
@@ -164,12 +176,14 @@ async def test_claude_overrides_change_advice_only_once_switched_on(bot: BotHarn
 async def test_the_deadline_run_shadows_three_ways_and_the_final_gameweek_scores_them(
     bot: BotHarness,
 ) -> None:
-    with_news(bot, CLUB_3, "i", "Knee injury - Expected back 21 Nov")
+    await bot.give_claude_key()
+    knock = {"footballer_id": CLUB_2, "minutes_change": 0, "start_probability_change": -0.4}
+    bot.claude.respond(json.dumps({"overrides": [knock | {"confidence": "high"}]}))
+    with_news(bot, CLUB_3, "i", "Knee injury - Expected back 21 Nov", unread=CLUB_2)
     bot.clock.move_to(DEADLINE_RUN)
     await with_reference(bot)
     # Recent points, which the Baseline falls back to for a Footballer FPL gives no chance.
     assert await bot.run_job("footballer-stats", bot.app.footballer_stats.backfill_job())
-    await claude_says(bot, CLUB_2, -0.4)
 
     await xp_run(bot, bot.app.xp.before_deadline(11))
     await xp_run(bot, bot.app.xp.before_deadline(11))  # a rerun

@@ -11,8 +11,9 @@ once:
 - **morning** (period: the UK date): daily at 06:30 UK, after the 06:00 odds fetch (it waits for
   one still running). A missed one is redone at startup until the next 06:30.
 - **deadline** (period ``deadline-gw11``): at deadline -90 minutes with a fresh
-  ``bootstrap-static``; this run also stores FPL's ``ep_next`` and the Scout shadow. Missed,
-  it is redone only while the deadline hasn't passed.
+  ``bootstrap-static``; it first waits for the "scout" job (Claude's reading of the news the
+  regex can't, ``scout.py``), whose failure doesn't stop it, and also stores FPL's ``ep_next``
+  and the Scout shadow. Missed, it is redone only while the deadline hasn't passed.
 
 A run that fails stores nothing, so advice keeps using the previous current run; the owner is
 told (see ``app.py``: at the first failure) and it is not retried before the next trigger or
@@ -21,6 +22,7 @@ restart.
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from datetime import date, datetime, time, timedelta
 
@@ -51,6 +53,9 @@ BEFORE_DEADLINE = timedelta(minutes=90)
 # reference refresh that runs at the same moment).
 JUST_FETCHED = timedelta(minutes=5)
 
+# Runs a Gameweek's "scout" job to the end, whether or not it succeeds.
+type RunScout = Callable[[int], Awaitable[object]]
+
 
 def final_period(gameweek: int) -> str:
     return f"final-{gameweek_period(gameweek)}"
@@ -71,6 +76,7 @@ class XpJob:
         completions: CompletionStore,
         odds: OddsJob,
         scout: Scout,
+        run_scout: RunScout,
         model_in_use: ModelName = MODEL_IN_USE,
     ) -> None:
         self._clock = clock
@@ -80,6 +86,7 @@ class XpJob:
         self._completions = completions
         self._odds = odds
         self._scout = scout
+        self._run_scout = run_scout
         self._model_in_use: ModelName = model_in_use
         # Catch-up may start several triggers at once: one run at a time, in turn.
         self._lock = asyncio.Lock()
@@ -176,6 +183,8 @@ class XpJob:
                 if deadline_gameweek is not None and upcoming.id != deadline_gameweek:
                     log.info("xp: gameweek %d deadline has passed: run skipped", deadline_gameweek)
                     return
+                if trigger == "deadline":
+                    await self._run_scout(upcoming.id)  # this run reads what it stores
                 snapshot = await self._snapshots.build(
                     fpl,
                     season,

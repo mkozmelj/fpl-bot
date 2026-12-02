@@ -43,6 +43,7 @@ core/
                                  month's token ceiling, 20 s timeout, no retry, strict JSON),
                                  api.py (the boundary), live.py (the only module importing the
                                  Anthropic SDK), fake.py (tests), why.py (/why's prompt),
+                                 scout.py (the Scout call: schema and reply checks),
                                  guard.py (the numbers guard), schema.py (strict JSON check)
     delivery/                    telegram.py (PTB wiring), conversation.py (text in, replies out),
                                  member_flow/ (Members' commands: flow.py routes to join,
@@ -70,7 +71,8 @@ core/
                                  xp.py (the xP job: after gw_final, 06:30 UK, deadline -90),
                                  xp_snapshot.py (builds the model's input; runs are stored by
                                  store/xp.py and read by advice through delivery/xp.py),
-                                 scout.py (which overrides each run applies, the deadline
+                                 scout.py (which overrides each run applies, the
+                                 "scout" job asking Claude about unread news, the deadline
                                  run's shadow and its scoring after gw_final; store/scout.py.
                                  Claude-derived overrides count only once
                                  settings.CLAUDE_OVERRIDES_LIVE is turned on)
@@ -101,7 +103,8 @@ uv run python -m fplbot             # long-poll Telegram; Ctrl-C to stop
 ```
 
 Optional: `FPL_FIXTURES_DIR` points the fake source at another fixture directory.
-`ANTHROPIC_API_KEY` turns on Claude (`/why`'s paragraph; it calls the real, paid API) within
+`ANTHROPIC_API_KEY` turns on Claude (`/why`'s paragraph and the Scout's reading of
+news the regex can't; it calls the real, paid API) within
 `CLAUDE_MONTHLY_TOKEN_LIMIT` tokens a month (default 2000000).
 `BACKUP_AGE_PUBLIC_KEY` (an `age1...` public key) turns on the nightly encrypted Member backup
 to the owner's chat; unset, the owner is told once that backups are off.

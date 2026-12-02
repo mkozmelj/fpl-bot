@@ -731,6 +731,18 @@ class ScoutOverride(Base):
     confidence: Mapped[str | None] = mapped_column(String(8))
 
 
+class ScoutRun(Base):
+    """What the "scout" job (ticket 56) did for a Gameweek: how many changed news lines the
+    regex could not read, and how many Claude overrides came of them."""
+
+    __tablename__ = "scout_runs"
+
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    gameweek: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    leftovers: Mapped[int] = mapped_column(SmallInteger)
+    overrides: Mapped[int] = mapped_column(SmallInteger)
+
+
 class ScoutShadow(Base):
     """A Footballer's Gameweek in the deadline run with no overrides, regex ones, and regex plus
     Claude ones; the actual minutes and points are filled in once the Gameweek is final."""
