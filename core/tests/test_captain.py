@@ -76,16 +76,26 @@ def advice_after_header(reply: str) -> str:
     return reply.split("\n\n", 1)[1]
 
 
-@pytest.mark.parametrize("league", [None, "Office League"])
+# What a Mini-league Goal adds with no Rival captains known (ticket 52): the options and the
+# vice-captain are the same.
+NO_RIVAL_CAPTAINS = (
+    "Goal risk: it's close in Office League (19 pts behind Priya's Picks, 7 pts ahead of Tomo "
+    "Town, 2 Gameweeks left), but I don't have your Rivals' GW10 captains, so xP decides.\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("league", "goal_risk"), [(None, ""), ("Office League", NO_RIVAL_CAPTAINS)]
+)
 async def test_a_clear_captain_shows_the_top_3_with_xp_and_evidence(
-    bot: BotHarness, league: str | None
+    bot: BotHarness, league: str | None, goal_risk: str
 ) -> None:
-    # A Mini-league Goal gets the same Overall rank advice (until ticket 52).
     alice = await advised_member(bot, CLEAR, doubtful=[210], league=league)
 
     await alice.send("/captain")
 
-    assert alice.last_reply == CLEAR_ADVICE
+    before_vice, vice = CLEAR_ADVICE.split("\n\nVice")
+    assert alice.last_reply == f"{before_vice}\n{goal_risk}\nVice{vice}"
 
 
 async def test_a_tie_is_broken_by_the_elite_captain_share_for_the_members_rank(

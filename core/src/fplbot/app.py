@@ -21,6 +21,7 @@ from fplbot.delivery.advice_basis import AdviceBasisReader
 from fplbot.delivery.captain import Captain
 from fplbot.delivery.conversation import Conversation
 from fplbot.delivery.elite import EliteGaps
+from fplbot.delivery.mini_league import MiniLeagueReader
 from fplbot.delivery.owner_alerts import OwnerAlerts
 from fplbot.delivery.owner_chat import TelegramOwnerChat
 from fplbot.delivery.rivals import RivalGaps
@@ -43,6 +44,7 @@ from fplbot.jobs.post_deadline import REFERENCE_JOB, PostDeadline
 from fplbot.jobs.price_alert import PriceAlerts
 from fplbot.jobs.price_archive import PriceArchive
 from fplbot.jobs.priors import Priors
+from fplbot.jobs.rival_history import RivalHistory
 from fplbot.jobs.rival_picks import RivalPicks
 from fplbot.jobs.runner import JobRunner
 from fplbot.jobs.scheduler import Scheduler, daily
@@ -76,7 +78,7 @@ from fplbot.store.owner_notices import OwnerNotices
 from fplbot.store.price_history import PriceHistoryStore
 from fplbot.store.priors import PriorStore
 from fplbot.store.reference import ReferenceStore
-from fplbot.store.rivals import RivalPicksStore
+from fplbot.store.rivals import RivalHistoryStore, RivalPicksStore
 from fplbot.store.scout import ScoutStore
 from fplbot.store.seasons import Seasons
 from fplbot.store.squads import SquadStore
@@ -151,6 +153,14 @@ class FplBotApp:
         # Rival picks and per-Gameweek Footballer stats, for the Rival gap (ticket 33).
         self.rival_picks = RivalPicks(RivalPicksStore(self.engine))
         self.footballer_stats_store = FootballerStatsStore(self.engine)
+        # Rivals' weekly points, for the Mini-league captain (ticket 52).
+        self.rival_history_store = RivalHistoryStore(self.engine)
+        self.rival_history = RivalHistory(
+            members=self.members,
+            leagues=self.leagues,
+            reference=self.reference,
+            store=self.rival_history_store,
+        )
         # Elite ownership aggregates, for the Elite gap (ticket 34).
         self.elite_store = EliteStore(self.engine)
         # Team ratings and per-fixture expected goals, for the xP model (ticket 46).
@@ -202,7 +212,15 @@ class FplBotApp:
                     xp=self.xp_reader,
                 ),
                 captain=Captain(
-                    basis=self.advice_basis, squads=self.squads, elite=self.elite_store
+                    basis=self.advice_basis,
+                    squads=self.squads,
+                    elite=self.elite_store,
+                    mini_league=MiniLeagueReader(
+                        reference=self.reference,
+                        leagues=self.leagues,
+                        picks=RivalPicksStore(self.engine),
+                        history=self.rival_history_store,
+                    ),
                 ),
                 on_team_linked=on_team_linked,
                 price_history=self.price_history,
@@ -294,6 +312,7 @@ class FplBotApp:
             leagues=self.leagues,
             jobs=self.jobs,
             rival_picks=self.rival_picks,
+            rival_history=self.rival_history,
         )
         # Per-Gameweek Footballer stats: the gw-final job reads each Gameweek's, and a launch
         # backfill reads every earlier finished one (ticket 33).

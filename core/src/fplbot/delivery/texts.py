@@ -358,6 +358,160 @@ def captain_no_vice(floor: int) -> str:
     )
 
 
+# --- Advice: the Mini-league Goal's captain (ticket 52) ---
+
+
+def captain_rival_share(count: int, gameweek: int, shares: Sequence[tuple[str, int]]) -> str:
+    return (
+        f"Practice: tie broken by Rival captain share ({_rivals(count)}, GW{gameweek}): "
+        f"{_captain_shares(shares)}."
+    )
+
+
+def captain_level_rival_shares(count: int, gameweek: int, shares: Sequence[tuple[str, int]]) -> str:
+    return (
+        f"Evidence: Rival captain shares ({_rivals(count)}, GW{gameweek}) don't separate them "
+        f"({_captain_shares(shares)}), so the higher xP wins."
+    )
+
+
+def captain_tie_by_xp(no_rival_picks_gameweek: int | None) -> str:
+    if no_rival_picks_gameweek is None:
+        return "Evidence: tie broken by xP, the higher wins."
+    return (
+        "Evidence: tie broken by xP, the higher wins: no Rival captain shares for "
+        f"GW{no_rival_picks_gameweek}."
+    )
+
+
+def captain_passed_over(name: str, xp: float, top: str, top_xp: float) -> str:
+    return f"Evidence: {name} has {xp:.1f} xP; {top} has the highest, {top_xp:.1f}."
+
+
+def _rivals(count: int) -> str:
+    return f"{count} Rival{'' if count == 1 else 's'}"
+
+
+def _gameweeks_left(count: int) -> str:
+    return f"{count} Gameweek{'' if count == 1 else 's'} left"
+
+
+def _lead(points: int, team_name: str) -> str:
+    if points == 0:
+        return f"level with {team_name}"
+    side = "ahead of" if points > 0 else "behind"
+    return f"{abs(points)} pts {side} {team_name}"
+
+
+def _contests(contests: Sequence[tuple[int, str]], gameweeks_left: int) -> str:
+    leads = ", ".join(_lead(points, team) for points, team in contests)
+    return f"({leads}, {_gameweeks_left(gameweeks_left)})"
+
+
+def goal_risk_where(league: str, contests: Sequence[tuple[int, str]], gameweeks_left: int) -> str:
+    """``contests``: (your lead, Rival's team name) against the Rival above, then below."""
+    return f"{league} {_contests(contests, gameweeks_left)}"
+
+
+def goal_risk_match(where: str, pick: str) -> str:
+    return (
+        f"Goal risk: you're ahead in {where}, so I match your Rivals' most common captain, {pick}."
+    )
+
+
+def goal_risk_no_match(where: str, most_common: Sequence[str], tie_band: float | None) -> str:
+    """``tie_band``: None when none of ``most_common`` is in your Squad."""
+    why = (
+        "isn't in your Squad"
+        if tie_band is None
+        else f"isn't within {tie_band:g} xP of your best option"
+    )
+    return (
+        f"Goal risk: you're ahead in {where}, but your Rivals' most common captain, "
+        f"{' or '.join(most_common)}, {why}, so I don't give up xP to match them."
+    )
+
+
+def goal_risk_close(where: str) -> str:
+    return (
+        f"Goal risk: it's close in {where}, so the usual rules apply, with your Rivals' "
+        "captains in place of the Elite's."
+    )
+
+
+def goal_risk_no_rival_captains(standing: str, where: str, gameweek: int) -> str:
+    opening = "you're ahead" if standing == "ahead" else "it's close"
+    return (
+        f"Goal risk: {opening} in {where}, but I don't have your Rivals' GW{gameweek} "
+        "captains, so xP decides."
+    )
+
+
+def goal_risk_differential(where: str, pick: str, leader: str, allowance: int) -> str:
+    return (
+        f"Goal risk: you're behind in {where}. {pick} is a variance choice: {leader} doesn't "
+        f"have him and he is within {allowance}% of the highest xP. It is a way to catch up "
+        "that gives up some expected points."
+    )
+
+
+def goal_risk_lacked_top(where: str, pick: str, leader: str) -> str:
+    return (
+        f"Goal risk: you're behind in {where}. {leader} doesn't have {pick}, who also has the "
+        "highest xP, so there are no expected points to give up."
+    )
+
+
+def goal_risk_no_differential(where: str, leader: str, allowance: int) -> str:
+    return (
+        f"Goal risk: you're behind in {where}. No captain {leader} lacks is within "
+        f"{allowance}% of the highest xP, so the top-xP pick stands."
+    )
+
+
+def goal_risk_no_rival_squad(where: str, leader: str, gameweek: int) -> str:
+    return (
+        f"Goal risk: you're behind in {where}. I don't have {leader}'s GW{gameweek} Squad, so "
+        "the top-xP pick stands."
+    )
+
+
+def goal_risk_too_early(where: str, gameweeks: int) -> str:
+    return (
+        f"Goal risk: you're behind in {where}. With more than {gameweeks} Gameweeks left it's "
+        "early for a variance choice, so the top-xP pick stands."
+    )
+
+
+def goal_risk_hopeless(
+    league: str, contests: Sequence[tuple[int, str]], gameweeks_left: int
+) -> str:
+    return (
+        f"Goal risk: honestly, you're too far behind to catch up in {league} "
+        f"{_contests(contests, gameweeks_left)}. The top-xP pick stands. Consider switching "
+        "your Goal to Overall rank with /goal."
+    )
+
+
+def goal_risk_head_to_head(league: str, gameweek: int, picks_gameweek: int, *, known: bool) -> str:
+    start = f"Goal risk: {league} is head-to-head, so I don't measure a points lead"
+    if known:
+        return (
+            f"{start}; your GW{gameweek} opponent's GW{picks_gameweek} captain takes the "
+            "Elite's place."
+        )
+    return f"{start}, and I don't have your GW{gameweek} opponent's captain, so xP decides."
+
+
+def goal_risk_no_standing(league: str, *, alone: bool) -> str:
+    why = (
+        f"there's no Rival beside you in {league}"
+        if alone
+        else f"I can't see your place in {league} yet"
+    )
+    return f"Goal risk: {why}, so this is the Overall rank advice."
+
+
 # --- Watch list (ticket 29; wording from the ticket 14 prototype) ---
 
 WATCH_USAGE = "Use /watch, /watch add <name> or /watch remove <name>."

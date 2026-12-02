@@ -14,8 +14,9 @@ responsibility.
 - Invite codes, stored only as hashes.
 
 The bot also stores the public picks of **Rivals** (other managers in your Followed leagues) for
-the current season. They are deleted when no Member follows that league any more, and cleared at
-the season rollover.
+the current season, and, if your Goal is a Mini-league, the weekly points of the Rivals directly
+above and below you in it. Both are deleted when no Member follows that league any more, and
+cleared at the season rollover.
 
 ## What is not stored or sent
 
@@ -38,8 +39,8 @@ the season rollover.
 ## Deleting your data
 
 Send `/leave` to the bot. After one confirmation it immediately and permanently deletes your
-Member record, Goal, Followed leagues, Watch list, timezone and stored team data. Rival picks kept
-only for your leagues are deleted once no other Member follows them.
+Member record, Goal, Followed leagues, Watch list, timezone and stored team data. Rival picks and
+weekly points kept only for your leagues are deleted once no other Member follows them.
 
 Copies can survive for a short time outside the live database:
 

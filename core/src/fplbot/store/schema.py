@@ -331,6 +331,20 @@ class RivalPick(Base):
     is_vice_captain: Mapped[bool] = mapped_column(Boolean)
 
 
+class RivalGameweek(Base):
+    """A Rival's points in one final Gameweek, from ``entry/{id}/history/`` (ticket 52): what
+    the Mini-league state measures the weekly points difference with. Kept for the nearest Rival
+    above and below each Member whose Goal is Mini-league; pruned with the leagues like the
+    Rival picks."""
+
+    __tablename__ = "rival_gameweeks"
+
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    entry_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    gameweek: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    points: Mapped[int] = mapped_column(Integer)  # net of transfer hits
+
+
 # --- Per-Gameweek Footballer stats (ticket 33): kept across seasons, not Member data ---
 
 

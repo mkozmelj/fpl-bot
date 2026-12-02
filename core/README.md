@@ -36,7 +36,8 @@ core/
                                  walk.py (walk-forward), evaluate.py, advice_grid.py, tune.py,
                                  report.py, cli.py
     optimisation/                Phase 3, empty
-    advice/                      pure decisions (Gaps, Rivals, Price alert, captain.py;
+    advice/                      pure decisions (Gaps, Rivals, Price alert, captain.py,
+                                 mini_league.py: the Mini-league state and captain;
                                  outlook.py: a Squad's Footballers in the advised Gameweek)
     explain/                     Phase 2, empty
     delivery/                    telegram.py (PTB wiring), conversation.py (text in, replies out),
@@ -44,6 +45,7 @@ core/
                                  settings, leave, watch, views), texts.py (all wording),
                                  advice_basis.py (the Squad, xP table and header captain and
                                  bench advice share), captain.py (/captain),
+                                 mini_league.py (/captain for the Mini-league Goal),
                                  rate_limit.py,
                                  owner_alerts.py (deduplicated owner incident DMs)
     jobs/                        runner.py (JobRunner: runs a job, reports outcome to the
@@ -52,7 +54,8 @@ core/
                                  startup catch-up), backfill.py (join backfill),
                                  followed_leagues.py (Followed-league recompute),
                                  gameweek_final.py (gw-final job),
-                                 rival_picks.py (Rival gap data), footballer_stats.py,
+                                 rival_picks.py (Rival gap data),
+                                 rival_history.py (Rivals' weekly points), footballer_stats.py,
                                  odds.py (06:00 UK football-data.co.uk fetch, team strength),
                                  elite.py (Elite sampler: top 10k + 100k cohorts, samples)
                                  price_alert.py, price_archive.py (price snapshots,
