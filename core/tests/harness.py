@@ -9,6 +9,7 @@ A test drives the real bot (``FplBotApp``) the way Telegram and time would:
   heartbeat pings recorded in ``bot.heartbeat.pings``, the ``ready sha=`` line);
 - the fake FPL transport (``bot.fpl``) serves recorded fixtures from ``tests/fixtures/fpl``,
   and ``bot.fpl.respond(path, ...)`` scripts awkward answers (403, 429, 503 "updating");
+  ``bot.football_data`` does the same for football-data.co.uk (``tests/fixtures/football-data``);
 - Postgres is real: a throwaway database per test session, emptied before every test.
 
 Assert only on what chats receive (``chat.replies``), on what the owner is told, on log lines
@@ -37,7 +38,7 @@ from fplbot.app import FplBotApp
 from fplbot.config import Config
 from fplbot.jobs.elite import EliteCohort, EliteDesign, WiderCohort
 from fplbot.jobs.runner import Job
-from fplbot.sources.fake import FakeFplTransport
+from fplbot.sources.fake import FakeFootballDataTransport, FakeFplTransport
 from fplbot.sources.fpl import FplResponse, Priority
 
 OWNER_ID = 1000
@@ -380,6 +381,7 @@ class BotHarness:
     clock: FakeClock
     telegram: FakeTelegram
     fpl: FakeFplTransport
+    football_data: FakeFootballDataTransport
     heartbeat: FakeHeartbeatMonitor
     logs: list[str] = field(default_factory=list[str])
     _update_ids: count[int] = field(default_factory=lambda: count(1))
@@ -522,6 +524,7 @@ class BotHarness:
             self.config,
             clock=self.clock,
             fpl_transport=self.fpl,
+            football_data_transport=self.football_data,
             telegram_request=self.telegram,
             heartbeat_pinger=self.heartbeat,
             elite_design=self._elite_design,
@@ -603,6 +606,7 @@ class BotHarness:
 
 FPL_FIXTURES = Path(__file__).parent / "fixtures" / "fpl"
 FPL_RESPONSES = Path(__file__).parent / "fixtures" / "fpl-responses"
+FOOTBALL_DATA_FIXTURES = Path(__file__).parent / "fixtures" / "football-data"
 
 
 def fpl_fixture(path: str) -> FplResponse:
@@ -677,11 +681,13 @@ async def running_bot(
     clock = FakeClock()
     telegram = FakeTelegram(clock)
     fpl = FakeFplTransport(clock=clock)
+    football_data = FakeFootballDataTransport(clock=clock)
     heartbeat = FakeHeartbeatMonitor(clock)
     app = FplBotApp(
         config,
         clock=clock,
         fpl_transport=fpl,
+        football_data_transport=football_data,
         telegram_request=telegram,
         heartbeat_pinger=heartbeat,
         elite_design=elite_design,
@@ -692,6 +698,7 @@ async def running_bot(
         clock=clock,
         telegram=telegram,
         fpl=fpl,
+        football_data=football_data,
         heartbeat=heartbeat,
         _elite_design=elite_design,
     )

@@ -33,6 +33,7 @@ from fplbot.store.schema import (
     EliteOwnership,
     EliteSample,
     Fixture,
+    FixtureExpectedGoals,
     FollowedLeague,
     Footballer,
     FootballerGameweekStats,
@@ -53,6 +54,8 @@ from fplbot.store.schema import (
     PriceSnapshot,
     RivalPick,
     Season,
+    TeamRating,
+    TeamStrengthRun,
     WatchedFootballer,
 )
 
@@ -134,6 +137,9 @@ KEPT_AT_ROLLOVER: tuple[type[Base], ...] = (
     EliteSample,
     EliteOwnership,
     EliteChip,
+    TeamStrengthRun,
+    TeamRating,
+    FixtureExpectedGoals,
 )
 
 

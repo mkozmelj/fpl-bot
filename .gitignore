@@ -3,6 +3,8 @@
 
 # Third-party match/player data: never commit (public repo, licensing). CI fails on a tracked CSV.
 *.csv
+# ...except the small synthetic football-data.co.uk fixture the tests read (made-up clubs).
+!/core/tests/fixtures/football-data/**/*.csv
 # The backtest's download cache and report (python -m fplbot backtest)
 .backtest-cache/
 

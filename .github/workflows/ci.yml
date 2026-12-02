@@ -34,10 +34,11 @@ jobs:
           enable-cache: false
       - name: No data files committed
         # Match and Footballer data (vaastav, football-data.co.uk) belongs to others and stays in
-        # the git-ignored backtest cache. Synthetic test fixtures are generated at test time.
+        # the git-ignored backtest cache. The one exception is the small synthetic (made-up
+        # clubs) football-data.co.uk fixture under core/tests/fixtures/football-data/.
         working-directory: .
         run: |
-          tracked=$(git ls-files -- '*.csv' '*.CSV')
+          tracked=$(git ls-files -- '*.csv' '*.CSV' ':(exclude)core/tests/fixtures/football-data/**')
           if [ -n "$tracked" ]; then
             echo "::error::CSV files are committed; remove them from the repo:"
             echo "$tracked"

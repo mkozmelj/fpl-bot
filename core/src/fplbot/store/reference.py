@@ -53,6 +53,18 @@ class Deadlines:
     next: GameweekInfo | None
 
 
+@dataclass(frozen=True)
+class FixtureInfo:
+    id: int
+    gameweek: int | None  # None while unscheduled
+    kickoff: datetime | None
+    home_club_id: int
+    away_club_id: int
+    finished: bool
+    home_score: int | None
+    away_score: int | None
+
+
 class ReferenceStore:
     def __init__(self, engine: AsyncEngine, clock: Clock) -> None:
         self._sessions = async_sessionmaker(engine, expire_on_commit=False)
@@ -115,6 +127,34 @@ class ReferenceStore:
         async with self._sessions() as session:
             g = await session.get(Gameweek, (season, gameweek))
         return None if g is None else GameweekInfo(g.id, g.deadline, g.finished, g.data_checked)
+
+    async def club_names(self, season: str) -> dict[int, str]:
+        """``{club id: FPL name}`` of ``season``'s clubs; empty before the first refresh."""
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(Club.id, Club.name).where(Club.season == season).order_by(Club.id)
+            )
+            return dict(rows.tuples().all())
+
+    async def fixtures(self, season: str) -> list[FixtureInfo]:
+        """Every stored fixture of ``season`` (played, scheduled and unscheduled), by id."""
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(Fixture).where(Fixture.season == season).order_by(Fixture.id)
+            )
+            return [
+                FixtureInfo(
+                    f.id,
+                    f.gameweek,
+                    f.kickoff,
+                    f.home_club_id,
+                    f.away_club_id,
+                    f.finished,
+                    f.home_score,
+                    f.away_score,
+                )
+                for f in rows
+            ]
 
     async def footballer_names(self, season: str, ids: Iterable[int]) -> dict[int, str]:
         """The FPL short name (``web_name``) of each of ``ids`` that is stored."""
