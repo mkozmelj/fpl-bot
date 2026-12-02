@@ -128,6 +128,7 @@ LEFT = "Done. Everything I stored about you is deleted. To rejoin you need a new
 # (command, what it does) in /help order. Later tickets add their commands here.
 COMMANDS: list[tuple[str, str]] = [
     ("/squad", "your Squad at the last deadline"),
+    ("/captain", "captain and vice-captain for the next Gameweek"),
     ("/league", "your league table"),
     ("/rivals", "where your Squad differs from your nearest Rivals"),
     ("/rivals all", ""),
@@ -259,6 +260,102 @@ def no_squad(gameweek: int, hidden_note: str | None) -> str:
         "Try /squad again later."
     )
     return f"{text}\n\n{hidden_note}" if hidden_note else text
+
+
+# --- Advice: the shared header, and /captain (ticket 51) ---
+
+ADVICE_SEASON_OVER = "There's no Gameweek left to advise on this season."
+CAPTAIN_TITLE = "Captain"
+
+
+def advice_header(title: str, gameweek: int, squad_gameweek: int, model: str) -> str:
+    return (
+        f"{title} · GW{gameweek} · based on your GW{squad_gameweek} Squad · xP model: "
+        f"{model_name(model)}"
+    )
+
+
+def advice_free_hit(free_hit_gameweek: int, squad_gameweek: int) -> str:
+    return (
+        f"You played a Free Hit in GW{free_hit_gameweek}, so this uses the GW{squad_gameweek} "
+        "Squad your team goes back to."
+    )
+
+
+def advice_no_squad(gameweek: int, free_hit_gameweek: int | None) -> str:
+    if free_hit_gameweek is not None:
+        return (
+            f"You played a Free Hit in GW{free_hit_gameweek} and I don't have the Squad your "
+            "team goes back to yet. Try again later."
+        )
+    return (
+        f"I don't have your Squad from the GW{gameweek} deadline yet, so there's nothing to "
+        "advise on. Try again later."
+    )
+
+
+def advice_no_xp(gameweek: int) -> str:
+    return f"I don't have Expected points for GW{gameweek} yet. Try again later."
+
+
+def captain_option(place: int, name: str, xp: float, *, captain: bool) -> str:
+    mark = " (C)" if captain else ""
+    return f"{place}. {name}{mark} · {xp:.1f} xP"
+
+
+def captain_clear(name: str, ahead: float, runner_up: str) -> str:
+    return f"Evidence: {name} has the highest xP, {ahead:.1f} ahead of {runner_up}."
+
+
+def captain_too_close(names: Sequence[str], tie_band: float) -> str:
+    listed = f"{', '.join(names[:-1])} and {names[-1]}"
+    return f"Too close to call: {listed} are within {tie_band:g} xP."
+
+
+def _captain_shares(shares: Sequence[tuple[str, int]]) -> str:
+    return ", ".join(f"{name} {share}%" for name, share in shares)
+
+
+def captain_elite_share(cohort: str, gameweek: int, shares: Sequence[tuple[str, int]]) -> str:
+    """``shares``: (name, whole percent) of each tied option, the pick first."""
+    return (
+        f"Practice: tie broken by Elite captain share (top {cohort}, GW{gameweek}): "
+        f"{_captain_shares(shares)}."
+    )
+
+
+def captain_level_shares(cohort: str, gameweek: int, shares: Sequence[tuple[str, int]]) -> str:
+    return (
+        f"Evidence: Elite captain shares (top {cohort}, GW{gameweek}) don't separate them "
+        f"({_captain_shares(shares)}), so the higher xP wins."
+    )
+
+
+def captain_no_elite(cohort: str, gameweek: int, stale_gameweek: int | None) -> str:
+    if stale_gameweek is None:
+        why = f"no Elite captain shares (top {cohort}) for GW{gameweek}"
+    else:
+        why = f"Elite captain shares (top {cohort}) are stale, from GW{stale_gameweek}"
+    return f"Evidence: tie broken by xP, the higher wins: {why}."
+
+
+def captain_vice(name: str, xp: float) -> str:
+    return f"Vice-captain: {name} · {xp:.1f} xP"
+
+
+def captain_vice_reason(floor: int, start: int) -> str:
+    """``floor`` and ``start`` in whole percent."""
+    return (
+        "Evidence: the highest xP among your starters in a different match with at least an "
+        f"{floor}% chance to start ({start}%)."
+    )
+
+
+def captain_no_vice(floor: int) -> str:
+    return (
+        "Vice-captain: none of your starters in a different match has at least an "
+        f"{floor}% chance to start."
+    )
 
 
 # --- Watch list (ticket 29; wording from the ticket 14 prototype) ---

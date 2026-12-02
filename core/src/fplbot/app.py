@@ -17,6 +17,8 @@ from telegram.request import BaseRequest
 from fplbot.clock import UK_ZONE, Clock, SystemClock
 from fplbot.config import Config
 from fplbot.delivery import telegram, texts
+from fplbot.delivery.advice_basis import AdviceBasisReader
+from fplbot.delivery.captain import Captain
 from fplbot.delivery.conversation import Conversation
 from fplbot.delivery.elite import EliteGaps
 from fplbot.delivery.owner_alerts import OwnerAlerts
@@ -151,6 +153,11 @@ class FplBotApp:
         # Team ratings and per-fixture expected goals, for the xP model (ticket 46).
         self.team_strength = TeamStrengthStore(self.engine)
 
+        # What captain and bench advice stand on (tickets 51-53).
+        self.advice_basis = AdviceBasisReader(
+            clock=self.clock, reference=self.reference, squads=self.squads, xp=self.xp_reader
+        )
+
         def on_team_linked(member_number: int, team_id: int) -> None:
             job = backfill_member(
                 member_number,
@@ -190,6 +197,9 @@ class FplBotApp:
                     squads=self.squads,
                     elite=self.elite_store,
                     stats=self.footballer_stats_store,
+                ),
+                captain=Captain(
+                    basis=self.advice_basis, squads=self.squads, elite=self.elite_store
                 ),
                 on_team_linked=on_team_linked,
                 price_history=self.price_history,
