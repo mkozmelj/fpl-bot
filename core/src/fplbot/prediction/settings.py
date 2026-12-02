@@ -10,6 +10,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from fplbot.prediction.scoring import Position
+from fplbot.prediction.xp_table import ModelName
+
+# The model advice uses (spec 43, "Core or Baseline"). Both are always computed and stored. It
+# ships as the Baseline and moves to "core" only after the backtest bar is met, in an owner's PR
+# that records the backtest result.
+MODEL_IN_USE: ModelName = "baseline"
 
 
 def _by_position(gkp: float, defender: float, mid: float, fwd: float) -> dict[Position, float]:

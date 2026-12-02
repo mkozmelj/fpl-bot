@@ -7,6 +7,7 @@ be backward-compatible with the previous image (ADR 0003: expand, then contract)
 from datetime import date, datetime, time
 
 from sqlalchemy import (
+    REAL,
     BigInteger,
     Boolean,
     Date,
@@ -586,6 +587,83 @@ class FixtureExpectedGoals(Base):
     season: Mapped[str] = mapped_column(String(7))
     home_expected_goals: Mapped[float] = mapped_column(Float)
     away_expected_goals: Mapped[float] = mapped_column(Float)
+
+
+# --- Expected points (ticket 49): the xP job's runs, the bot's own predictions ---
+# Written by ``store/xp.py``, pruned there. Footballer ids are FPL element ids, so every read is
+# per ``season``. Single precision (REAL) is plenty for predictions and halves the rows.
+
+
+class XpRun(Base):
+    """One run of the xP job: both models' tables over the horizon ``gameweek`` (the next
+    deadline's) to ``last_gameweek``. ``trigger`` is "morning", "final" (after ``gw_final``) or
+    "deadline" (deadline -90 minutes). ``model_in_use`` is the model advice used when the run was
+    stored. ``is_current`` marks the season's run in use."""
+
+    __tablename__ = "xp_runs"
+    __table_args__ = (
+        Index("ix_xp_runs_season", "season", "id"),
+        Index(
+            "ix_xp_runs_current",
+            "season",
+            unique=True,
+            postgresql_where=text("is_current"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    gameweek: Mapped[int] = mapped_column(SmallInteger)
+    last_gameweek: Mapped[int] = mapped_column(SmallInteger)
+    trigger: Mapped[str] = mapped_column(String(8))
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    model_in_use: Mapped[str] = mapped_column(String(8))
+    is_current: Mapped[bool] = mapped_column(Boolean)
+
+
+class XpFootballer(Base):
+    """A Footballer in a run, with or without a fixture in the horizon: each model's decayed
+    horizon sum (for Phase 3), and, in a deadline run, FPL's ``ep_next`` for the run's
+    Gameweek (for the accuracy report)."""
+
+    __tablename__ = "xp_footballers"
+
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("xp_runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    footballer_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    season: Mapped[str] = mapped_column(String(7))
+    core_decayed: Mapped[float] = mapped_column(REAL)
+    baseline_decayed: Mapped[float] = mapped_column(REAL)
+    ep_next: Mapped[float | None] = mapped_column(REAL)
+
+
+class XpFixture(Base):
+    """A Footballer's fixture in a run (blank Gameweeks have no row). Both models share start
+    probability and xMins (one minutes model); the point components are the Core's."""
+
+    __tablename__ = "xp_fixtures"
+
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("xp_runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    footballer_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    fixture_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    season: Mapped[str] = mapped_column(String(7))
+    gameweek: Mapped[int] = mapped_column(SmallInteger)
+    start_probability: Mapped[float] = mapped_column(REAL)
+    xmins: Mapped[float] = mapped_column(REAL)
+    core_xp: Mapped[float] = mapped_column(REAL)
+    baseline_xp: Mapped[float] = mapped_column(REAL)
+    appearance: Mapped[float] = mapped_column(REAL)
+    goals: Mapped[float] = mapped_column(REAL)
+    assists: Mapped[float] = mapped_column(REAL)
+    clean_sheet: Mapped[float] = mapped_column(REAL)
+    goals_conceded: Mapped[float] = mapped_column(REAL)
+    saves: Mapped[float] = mapped_column(REAL)
+    bonus: Mapped[float] = mapped_column(REAL)
+    defensive_contribution: Mapped[float] = mapped_column(REAL)
+    cards: Mapped[float] = mapped_column(REAL)
 
 
 # --- Seasons (ticket 40): the current season, and a new one waiting for /rollover ---

@@ -5,7 +5,7 @@ Footballer ids are FPL element ids, renumbered every season, so every read is pe
 """
 
 from collections.abc import Iterable
-from dataclasses import asdict
+from dataclasses import asdict, fields
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -36,6 +36,21 @@ class FootballerStatsStore:
             await session.execute(
                 statement.on_conflict_do_update(index_elements=keys, set_=updated)
             )
+
+    async def season_stats(self, season: str) -> list[tuple[int, FplLiveFootballer]]:
+        """``(gameweek, stats)`` of every stored row of ``season``, by Gameweek and Footballer
+        (the xP job's snapshot)."""
+        names = tuple(field.name for field in fields(FplLiveFootballer))
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(FootballerGameweekStats)
+                .where(FootballerGameweekStats.season == season)
+                .order_by(FootballerGameweekStats.gameweek, FootballerGameweekStats.footballer_id)
+            )
+            return [
+                (row.gameweek, FplLiveFootballer(**{name: getattr(row, name) for name in names}))
+                for row in rows
+            ]
 
     async def average_points(
         self, season: str, gameweeks: int = RECENT_GAMEWEEKS
