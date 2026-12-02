@@ -129,6 +129,7 @@ LEFT = "Done. Everything I stored about you is deleted. To rejoin you need a new
 COMMANDS: list[tuple[str, str]] = [
     ("/squad", "your Squad at the last deadline"),
     ("/captain", "captain and vice-captain for the next Gameweek"),
+    ("/bench", "starting XI and bench order for the next Gameweek"),
     ("/league", "your league table"),
     ("/rivals", "where your Squad differs from your nearest Rivals"),
     ("/rivals all", ""),
@@ -355,6 +356,57 @@ def captain_no_vice(floor: int) -> str:
     return (
         "Vice-captain: none of your starters in a different match has at least an "
         f"{floor}% chance to start."
+    )
+
+
+# --- Advice: /bench (ticket 53) ---
+
+BENCH_TITLE = "Bench"
+BENCH_UNKNOWN_POSITION = (
+    "I don't know every position in your Squad yet, so I can't pick an XI. Try again later."
+)
+BENCH_XI_REASON = "Evidence: no legal formation of your Squad has more xP."
+BENCH_ORDER = "Bench, in order:"
+BENCH_BOOST_ORDER = "Bench (Bench Boost: they all score, so they're listed by xP):"
+SUB_GOALKEEPER = "Sub GKP:"
+BENCH_ORDER_REASON = (
+    "Evidence: outfield subs are ordered by P(needed) times xP if he plays. P(needed) comes from "
+    "chances to start and legal formations."
+)
+
+
+def bench_xi(formation: str, xp: float) -> str:
+    return f"XI ({formation}) · {xp:.1f} xP"
+
+
+def bench_line_up(position: str, players: Sequence[tuple[str, float]]) -> str:
+    """``players``: (name, xP)."""
+    return f"{position}: {', '.join(f'{name} {xp:.1f}' for name, xp in players)}"
+
+
+def bench_sub(place: str, name: str, xp_if_plays: float, needed: int) -> str:
+    """``needed``: P(needed) in whole percent."""
+    return f"{place} {name} · {xp_if_plays:.1f} xP if he plays · P(needed) {needed}%"
+
+
+def bench_boosted_sub(place: str, name: str, xp: float) -> str:
+    return f"{place} {name} · {xp:.1f} xP"
+
+
+def bench_uncovered(name: str, start: int) -> str:
+    return (
+        f"Warning: {name} has a {start}% chance to start, and no sub who is likely to play can "
+        "legally replace him."
+    )
+
+
+def bench_short(starters: Sequence[tuple[str, int]], covered: int) -> str:
+    """``starters``: (name, chance to start in whole percent), at least two."""
+    (first, chance), *others = starters
+    listed = [f"{first} ({chance}% chance to start)", *(f"{n} ({c}%)" for n, c in others)]
+    return (
+        f"Warning: your subs who are likely to play can replace only {covered} of "
+        f"{', '.join(listed[:-1])} and {listed[-1]}."
     )
 
 
