@@ -94,6 +94,13 @@ class Snapshot:
     priors: Mapping[int, PriorIn] = field(default_factory=dict[int, PriorIn])  # by Footballer ID
     last_gameweek: int = 38
 
+    def recorded_gameweeks(self, count: int) -> list[int]:
+        """The latest ``count`` Gameweeks before ``next_gameweek`` that have stats, newest first.
+        A Gameweek without a single row is still being played or not read yet: it says nothing
+        about anyone."""
+        recorded = {row.gameweek for row in self.stats if row.gameweek < self.next_gameweek}
+        return sorted(recorded, reverse=True)[:count]
+
 
 @dataclass(frozen=True)
 class Override:

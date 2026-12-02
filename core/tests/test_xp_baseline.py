@@ -68,3 +68,17 @@ def test_the_baseline_follows_news_and_overrides() -> None:
 
     assert table.gameweek(7, 11).xp == 0
     assert table.gameweek(8, 11).xp == 0
+
+
+def test_a_past_gameweek_without_any_stats_is_not_evidence() -> None:
+    # Between a deadline and gw_final the Gameweek has fixtures but no stored stats: it must not
+    # count as one nobody played (ticket 49).
+    mid = FootballerIn(id=7, club_id=1, position="MID")
+    finished = {gw: 4 for gw in range(1, 10)}
+    table = baseline_xp(snapshot([mid], ONE_FIXTURE, points(7, finished)), ())
+    everyone_played = baseline_xp(snapshot([mid], ONE_FIXTURE, points(7, finished | {10: 4})), ())
+
+    assert table.gameweek(7, 11).xp == pytest.approx(4.0)
+    assert table.fixtures_of(7)[0].start_probability == pytest.approx(
+        everyone_played.fixtures_of(7)[0].start_probability, abs=0.02
+    )

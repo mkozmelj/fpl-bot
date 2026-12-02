@@ -60,7 +60,7 @@ class MinutesModel:
             for row in snapshot.stats
             if row.gameweek < self._next
         }
-        window = list(range(self._next - 1, 0, -1))[: settings.recent_gameweeks]
+        window = snapshot.recorded_gameweeks(settings.recent_gameweeks)
         self._roles = {
             f.id: self._role(f, stats, window, snapshot.priors.get(f.id))
             for f in snapshot.footballers
