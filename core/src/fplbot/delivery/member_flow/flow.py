@@ -26,6 +26,7 @@ from collections.abc import Mapping
 
 from fplbot.clock import Clock
 from fplbot.delivery import texts
+from fplbot.delivery.captain import Captain
 from fplbot.delivery.elite import EliteGaps
 from fplbot.delivery.member_flow.join import JoinFlow
 from fplbot.delivery.member_flow.leave import LeaveFlow
@@ -59,7 +60,9 @@ log = logging.getLogger(__name__)
 _SETUP_COMMANDS = ("/start", "/leave")
 # Advice commands, paused while a new season waits for the owner's /rollover (ticket 40): they
 # would read or store last season's data. Add new advice commands here.
-PAUSED_WHILE_NEW_SEASON_WAITS = frozenset({"/squad", "/league", "/rivals", "/gap", "/watch"})
+PAUSED_WHILE_NEW_SEASON_WAITS = frozenset(
+    {"/squad", "/league", "/rivals", "/gap", "/captain", "/watch"}
+)
 
 
 class MemberFlow:
@@ -75,6 +78,7 @@ class MemberFlow:
         leagues: LeagueStore,
         rival_gaps: RivalGaps,
         elite_gaps: EliteGaps,
+        captain: Captain,
         on_team_linked: TeamLinked,
         on_settings_changed: SettingsChanged = lambda: None,
         on_goal_changed: GoalChanged = lambda: None,
@@ -115,6 +119,7 @@ class MemberFlow:
                 leagues=leagues,
                 rival_gaps=rival_gaps,
                 elite_gaps=elite_gaps,
+                captain=captain,
             ).handlers(),
         )
         self._commands: dict[str, CommandHandler] = {}

@@ -36,11 +36,14 @@ core/
                                  walk.py (walk-forward), evaluate.py, advice_grid.py, tune.py,
                                  report.py, cli.py
     optimisation/                Phase 3, empty
-    advice/                      pure decisions (Gaps, Rivals, Price alert)
+    advice/                      pure decisions (Gaps, Rivals, Price alert, captain.py;
+                                 outlook.py: a Squad's Footballers in the advised Gameweek)
     explain/                     Phase 2, empty
     delivery/                    telegram.py (PTB wiring), conversation.py (text in, replies out),
                                  member_flow/ (Members' commands: flow.py routes to join,
                                  settings, leave, watch, views), texts.py (all wording),
+                                 advice_basis.py (the Squad, xP table and header captain and
+                                 bench advice share), captain.py (/captain),
                                  rate_limit.py,
                                  owner_alerts.py (deduplicated owner incident DMs)
     jobs/                        runner.py (JobRunner: runs a job, reports outcome to the
@@ -204,6 +207,9 @@ starts with `bot.start_scheduling(price_history=False)`. The once-a-season prior
 The xP job is left out the same way unless a test passes `xp=True`. `bot.model_in_use = "core"`
 then `bot.restart()` switches the xP model advice uses; `bot.claude_overrides_live = True` and a
 restart switches Claude-derived Scout overrides on.
+Advice tests choose each Footballer's next-Gameweek xP through `tests/advice_world.py`
+(`advised_member`).
+
 `FakeTelegram._result` answers Bot API methods; add a case when the bot starts calling a new
 method whose result it reads.
 

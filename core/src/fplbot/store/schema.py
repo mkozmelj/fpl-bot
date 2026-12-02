@@ -157,7 +157,8 @@ class MemberGameweek(Base):
 
 class MemberPick(Base):
     """One of the 15 picks of a Member's Squad at a Gameweek's deadline. ``slot`` 1-11 is the
-    XI in formation order, 12-15 the bench in order."""
+    XI in formation order, 12-15 the bench in order. ``chip`` is the Chip played with this
+    Squad, the same on all its rows (ticket 51)."""
 
     __tablename__ = "member_picks"
 
@@ -171,6 +172,7 @@ class MemberPick(Base):
     multiplier: Mapped[int] = mapped_column(Integer)
     is_captain: Mapped[bool] = mapped_column(Boolean)
     is_vice_captain: Mapped[bool] = mapped_column(Boolean)
+    chip: Mapped[str | None] = mapped_column(String(16))
 
 
 class WatchedFootballer(Base):

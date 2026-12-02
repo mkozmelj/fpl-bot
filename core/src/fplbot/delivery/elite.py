@@ -8,6 +8,7 @@ with the sample's margin of error. Rendered in the shape of ``eliteMessage`` in 
 prototype. Figures of another Gameweek are never shown in place of the last deadline's.
 """
 
+from fplbot.advice.captain import TOP_10K, TOP_100K
 from fplbot.advice.gap import GapLine, Shares, gap
 from fplbot.clock import Clock
 from fplbot.delivery import texts
@@ -19,8 +20,6 @@ from fplbot.store.reference import ReferenceStore
 from fplbot.store.seasons import season_of
 from fplbot.store.squads import SquadStore
 
-TOP_10K = "10k"
-TOP_100K = "100k"
 _VIEW_WORDS = {TOP_10K, TOP_100K, "captain"}
 
 

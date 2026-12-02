@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from fplbot.advice.price_accuracy import price_accuracy
 from fplbot.clock import UK_ZONE, Clock
 from fplbot.delivery import texts
+from fplbot.delivery.captain import Captain
 from fplbot.delivery.elite import EliteGaps
 from fplbot.delivery.member_flow import GoalChanged, MemberFlow, SettingsChanged, TeamLinked
 from fplbot.delivery.messages import Button, Incoming, Press, Reply
@@ -56,6 +57,7 @@ class Conversation:
         leagues: LeagueStore,
         rival_gaps: RivalGaps,
         elite_gaps: EliteGaps,
+        captain: Captain,
         on_team_linked: TeamLinked,
         price_history: PriceHistoryStore,
         on_settings_changed: SettingsChanged = lambda: None,
@@ -81,6 +83,7 @@ class Conversation:
             leagues=leagues,
             rival_gaps=rival_gaps,
             elite_gaps=elite_gaps,
+            captain=captain,
             on_team_linked=on_team_linked,
             on_settings_changed=on_settings_changed,
             on_goal_changed=on_goal_changed,
