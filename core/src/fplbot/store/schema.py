@@ -334,10 +334,10 @@ class RivalPick(Base):
 
 class FootballerGameweekStats(Base):
     """A Footballer's totals over one finished Gameweek, from ``event/{gw}/live/`` (read once
-    when the Gameweek is final; a launch backfill reads every earlier one). The Gap's Phase 1
-    weight is the average ``total_points`` over the last 4 finished Gameweeks. The columns
-    from ``defensive_contribution`` on (ticket 45, the xP model) are NULL where FPL left them
-    out; ``defensive_contribution`` is FPL's count of CBIT/CBIRT actions, not points."""
+    when the Gameweek is final; a launch backfill reads every earlier one): what the xP model
+    learns from. The columns from ``defensive_contribution`` on (ticket 45) are NULL where FPL
+    left them out; ``defensive_contribution`` is FPL's count of CBIT/CBIRT actions, not
+    points."""
 
     __tablename__ = "footballer_gameweek_stats"
 
