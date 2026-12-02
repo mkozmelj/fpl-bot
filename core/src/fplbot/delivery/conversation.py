@@ -42,6 +42,8 @@ MEMBER_CAP = 10
 # After this many wrong codes in the window, a chat's further /start <code> attempts are ignored.
 WRONG_CODES_ALLOWED = 5
 WRONG_CODE_WINDOW = timedelta(hours=1)
+# Commands whose reply may wait for a Claude call.
+_CLAUDE_COMMANDS = frozenset({"/why", "/note"})
 
 
 class Conversation:
@@ -103,6 +105,10 @@ class Conversation:
             send=send_replies,
             on_rolled_over=on_rolled_over,
         )
+
+    def waits_for_claude(self, text: str) -> bool:
+        """Whether the reply to ``text`` may take as long as a Claude call."""
+        return _parse_command(text)[0] in _CLAUDE_COMMANDS
 
     async def respond(self, message: Incoming, bot_username: str) -> list[Reply]:
         command, argument = _parse_command(message.text)

@@ -113,7 +113,8 @@ class Notes:
             for s in suggestions
         ]
         changes = [c for c in changes if any(_shown(c))]
-        await self._store.record(claimed.note_id, season, body, changes)
+        if not await self._store.record(claimed.note_id, season, body, changes):
+            return texts.NOTE_OVERTAKEN
         log.info(
             "member %d added a note: %d candidates, %d changes",
             member.number,

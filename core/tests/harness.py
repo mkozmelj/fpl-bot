@@ -2,7 +2,9 @@
 
 A test drives the real bot (``FplBotApp``) the way Telegram and time would:
 
-- ``chat.send(text)`` feeds a Telegram update into the bot and waits until it is handled;
+- ``chat.send(text)`` feeds a Telegram update into the bot and waits until it is handled, a
+  reply worked out beside the update queue included; ``chat.post(text)`` only waits until the
+  queue can take the next update;
 - ``bot.advance(delta)`` moves the fake clock; once ``bot.start_scheduling()`` was called, the
   bot's scheduled jobs (``app.scheduler``) fire on the way, as they would in production;
   ``bot.start_up()`` runs the whole production startup instead (Telegram poll, scheduling,
@@ -337,6 +339,12 @@ class Chat:
     async def send(self, text: str) -> None:
         await self.harness.deliver_text(self, text)
 
+    async def post(self, text: str) -> None:
+        """Feed a Telegram update and return as soon as the bot could take the next one, with
+        no time passing: a reply that waits for Claude (``/why``, ``/note``) may still be
+        coming. Fails if the update holds the queue up."""
+        await self.harness.post_text(self, text)
+
     async def press(self, label: str, on: SentMessage | None = None) -> None:
         """Tap the inline button ``label`` on message ``on``; by default on the latest message
         that offers a button with that label. Pass an older message to tap a stale keyboard."""
@@ -501,8 +509,9 @@ class BotHarness:
             await asyncio.wait(busy, timeout=0.01)
 
     def _awake_work(self) -> list[asyncio.Task[Any]]:
-        """Tasks doing the bot's work (jobs, updates being handled, and the tasks they await)
-        that are neither asleep on the fake clock nor waiting only on tasks that are."""
+        """Tasks doing the bot's work (jobs, updates being handled, replies worked out beside
+        the update queue, and the tasks they await) that are neither asleep on the fake clock
+        nor waiting only on tasks that are."""
         tasks = [task for task in asyncio.all_tasks() if not task.done()]
         awaited: dict[asyncio.Task[Any], set[asyncio.Task[Any]]] = {task: set() for task in tasks}
         for task in tasks:
@@ -517,6 +526,7 @@ class BotHarness:
                 *self.app.jobs.running,
                 *self.app.scheduler.tasks,
                 *self.app.heartbeat.tasks,
+                *self.app.replies.running,
                 *self._driven,
             )
             if not task.done()
@@ -595,6 +605,30 @@ class BotHarness:
         return member
 
     async def deliver_text(self, chat: Chat, text_: str) -> None:
+        await self._handled(self._text_update(chat, text_))
+
+    async def post_text(self, chat: Chat, text_: str) -> None:
+        task = asyncio.create_task(self.app.feed(self._text_update(chat, text_)))
+        self._driven.add(task)
+        try:
+            await self._settle()
+            assert task.done(), f"the update queue is held up by {text_!r}"
+            task.result()
+        finally:
+            self._driven.discard(task)
+
+    async def _handled(self, update: dict[str, Any]) -> None:
+        """Feed ``update`` and move time on as needed until everything it started is done."""
+
+        async def handle() -> None:
+            before = set(self.app.replies.running)
+            await self.app.feed(update)
+            if started := self.app.replies.running - before:
+                await asyncio.wait(started)
+
+        await self._until_done(asyncio.create_task(handle()))
+
+    def _text_update(self, chat: Chat, text_: str) -> dict[str, Any]:
         update_id = next(self._update_ids)
         message: dict[str, Any] = {
             "message_id": update_id,
@@ -605,8 +639,7 @@ class BotHarness:
         }
         if command := re.match(r"/\S+", text_):
             message["entities"] = [{"type": "bot_command", "offset": 0, "length": command.end()}]
-        update = {"update_id": update_id, "message": message}
-        await self._until_done(asyncio.create_task(self.app.feed(update)))
+        return {"update_id": update_id, "message": message}
 
     async def deliver_press(self, chat: Chat, on: SentMessage, callback_data: str) -> None:
         """Feed a ``callback_query`` update: ``chat``'s user tapped a button on message ``on``."""
@@ -625,8 +658,7 @@ class BotHarness:
                 "reply_markup": on.reply_markup,
             },
         }
-        update = {"update_id": update_id, "callback_query": query}
-        await self._until_done(asyncio.create_task(self.app.feed(update)))
+        await self._handled({"update_id": update_id, "callback_query": query})
 
     async def database_text(self) -> str:
         """Every row of every table, as text: for checking what is (not) stored."""

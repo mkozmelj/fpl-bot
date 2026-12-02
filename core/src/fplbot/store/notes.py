@@ -76,17 +76,24 @@ class NoteStore:
 
     async def record(
         self, note_id: int, season: str, body: str, changes: Sequence[NoteChange]
-    ) -> None:
-        """Store a claimed note's text and overlay."""
+    ) -> bool:
+        """Store a claimed note's text and overlay; ``False``, storing nothing, if the note was
+        deleted since it was claimed (its Gameweek expired, or a rollover)."""
         async with self._sessions.begin() as session:
-            await session.execute(
-                update(MemberNote).where(MemberNote.id == note_id).values(body=body)
+            stored = await session.scalar(
+                update(MemberNote)
+                .where(MemberNote.id == note_id)
+                .values(body=body)
+                .returning(MemberNote.id)
             )
+            if stored is None:
+                return False
             if changes:
                 keys = {"season": season, "note_id": note_id}
                 await session.execute(
                     insert(MemberNoteOverride), [keys | asdict(c) for c in changes]
                 )
+        return True
 
     async def notes(self, member_number: int, season: str, gameweek: int) -> list[Note]:
         """The Member's notes of ``gameweek`` that are still there, oldest first."""

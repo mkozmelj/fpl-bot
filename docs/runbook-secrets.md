@@ -94,6 +94,8 @@ deploy, then delete the key.
   from then on Claude is off until the next month and the owner gets one DM. `/status` adds
   `(ceiling reached: off until next month)`. To turn it back on within the month, raise the
   variable and deploy.
+- **Calls at once:** `/why` and `/note` are answered side by side. Near the ceiling a call is
+  held back (the template is sent) while those awaiting an answer could reach it.
 - **Per Member:** at most 5 `/why` calls per UK day and 3 `/note`s per Gameweek. The Scout makes
   at most one call a Gameweek, for everyone together.
 

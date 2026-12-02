@@ -579,6 +579,10 @@ WHY_USAGE = "Use /why captain, /why bench or /why gap. /why alone explains the c
 
 NOTE_NOT_AVAILABLE = "Notes aren't available on this bot."
 NOTES_REMOVED = "Removed any note text you had stored."
+NOTE_OVERTAKEN = (
+    "That Gameweek's notes were cleared away while I was reading yours, so nothing from it is "
+    "stored. Send it again if it still applies."
+)
 NOTE_NO_FOOTBALLER = (
     "I couldn't find a Footballer's name in that note. Name who it's about, as FPL spells him, "
     "and send it again."

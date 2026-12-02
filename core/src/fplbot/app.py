@@ -28,12 +28,13 @@ from fplbot.delivery.mini_league import MiniLeagueReader
 from fplbot.delivery.notes import Notes
 from fplbot.delivery.owner_alerts import OwnerAlerts
 from fplbot.delivery.owner_chat import TelegramOwnerChat
+from fplbot.delivery.reply_queue import ReplyQueue
 from fplbot.delivery.rivals import RivalGaps
 from fplbot.delivery.status import OwnerStatus
 from fplbot.delivery.why import Why
 from fplbot.delivery.xp import XpReader
 from fplbot.explain.api import ClaudeApi
-from fplbot.explain.claude import Claude
+from fplbot.explain.claude import CALL_TIMEOUT_SECONDS, Claude
 from fplbot.explain.live import AnthropicClaudeApi
 from fplbot.jobs.accuracy_bar import AccuracyBar
 from fplbot.jobs.backfill import JOB_NAME as BACKFILL_JOB
@@ -102,6 +103,8 @@ log = logging.getLogger(__name__)
 
 # Jobs that keep running while a new season waits for /rollover (ticket 40): they read no FPL.
 _RUN_WHILE_NEW_SEASON_WAITS = frozenset({MEMBER_BACKUP_JOB, STORAGE_CHECK_JOB})
+# How long a shutdown waits for replies on the way: a Claude call and the sending after it.
+_REPLY_GRACE_SECONDS = CALL_TIMEOUT_SECONDS + 5
 
 
 class FplBotApp:
@@ -253,6 +256,8 @@ class FplBotApp:
             live=claude_overrides_live,
         )
 
+        # Replies that wait for Claude are worked out beside the update queue.
+        self.replies = ReplyQueue()
         builder = Application.builder().token(config.telegram_bot_token)
         if telegram_request is not None:
             builder = builder.request(telegram_request).get_updates_request(telegram_request)
@@ -308,6 +313,7 @@ class FplBotApp:
                 ),
                 on_rolled_over=self._season_started,
             ),
+            self.replies,
         )
 
         owner_id = config.owner_telegram_id
@@ -550,6 +556,7 @@ class FplBotApp:
             await updater.stop()
         if self.telegram.running:
             await self.telegram.stop()
+        await self.replies.close(_REPLY_GRACE_SECONDS)
         await self.telegram.shutdown()
         if self._claude_api is not None:
             await self._claude_api.aclose()
@@ -560,7 +567,9 @@ class FplBotApp:
             await self._http_pinger.aclose()
 
     async def feed(self, update_data: dict[str, Any]) -> None:
-        """Process one Telegram update (Bot API JSON) to completion."""
+        """Process one Telegram update (Bot API JSON) as the update queue does: done when the
+        next one may be taken. A reply that waits for Claude may still be on the way
+        (``replies``)."""
         update = Update.de_json(update_data, self.telegram.bot)
         await self.telegram.process_update(update)
 

@@ -62,6 +62,8 @@ core/
                                  accuracy.py (the owner's /accuracy views; accuracy_data.py:
                                  deadline runs against what was scored),
                                  rate_limit.py,
+                                 reply_queue.py (/why and /note are answered beside the
+                                 update queue; one chat's updates stay in order),
                                  owner_alerts.py (deduplicated owner incident DMs)
     jobs/                        runner.py (JobRunner: runs a job, reports outcome to the
                                  owner), scheduler.py (planner registry, no persisted
@@ -239,7 +241,9 @@ Scout's `read_news`. The backtest is an owner tool outside the bot: its tests go
 through its CLI and, for the no-leakage check, its pure `walk_forward`.
 
 Helpers: `bot.owner`, `bot.private_chat(user_id)`, `bot.group_chat(chat_id, user_id)`,
-`chat.send(text)` (feeds a Telegram update and waits for it to be handled), `bot.advance(delta)`,
+`chat.send(text)` (feeds a Telegram update and waits for it to be handled), `chat.post(text)`
+(feeds it and returns once the next update could be taken, while `/why` or `/note` may still
+be waiting for Claude), `bot.advance(delta)`,
 `bot.logs` (captured log lines), `await bot.database_text()` (every row as text, for "is X
 stored?" checks). Assert only on what chats receive, log lines and externally meaningful rows.
 Never on module calls, SQL or internal state.
