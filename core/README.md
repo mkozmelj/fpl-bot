@@ -49,7 +49,10 @@ core/
                                  price_alert.py, price_archive.py (price snapshots,
                                  Price-change archive, news log), member_backup.py,
                                  priors.py (prior-season totals, once a season, lowest
-                                 priority; store/priors.py)
+                                 priority; store/priors.py),
+                                 xp.py (the xP job: after gw_final, 06:30 UK, deadline -90),
+                                 xp_snapshot.py (builds the model's input; runs are stored by
+                                 store/xp.py and read by advice through delivery/xp.py)
   tests/
     harness.py                   THE test seam (see below)
     conftest.py                  throwaway database + `bot` fixture
@@ -166,6 +169,8 @@ registering a planner (`app.scheduler.add`, see `jobs/scheduler.py`). The price-
 reads `bootstrap-static` every hour of the day; a test counting another feature's FPL requests
 starts with `bot.start_scheduling(price_history=False)`. The once-a-season prior-season read
 (one `element-summary` per Footballer) is left out unless a test passes `priors=True`.
+The xP job is left out the same way unless a test passes `xp=True`. `bot.model_in_use = "core"`
+then `bot.restart()` switches the xP model advice uses.
 `FakeTelegram._result` answers Bot API methods; add a case when the bot starts calling a new
 method whose result it reads.
 

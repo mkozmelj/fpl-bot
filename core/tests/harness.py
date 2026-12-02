@@ -38,6 +38,8 @@ from fplbot.app import FplBotApp
 from fplbot.config import Config
 from fplbot.jobs.elite import EliteCohort, EliteDesign, WiderCohort
 from fplbot.jobs.runner import Job
+from fplbot.prediction.settings import MODEL_IN_USE
+from fplbot.prediction.xp_table import ModelName
 from fplbot.sources.fake import FakeFootballDataTransport, FakeFplTransport
 from fplbot.sources.fpl import FplResponse, Priority
 
@@ -383,12 +385,15 @@ class BotHarness:
     fpl: FakeFplTransport
     football_data: FakeFootballDataTransport
     heartbeat: FakeHeartbeatMonitor
+    # The xP model advice uses; change it, then ``restart``, as a switch-over deploy would.
+    model_in_use: ModelName = MODEL_IN_USE
     logs: list[str] = field(default_factory=list[str])
     _update_ids: count[int] = field(default_factory=lambda: count(1))
     _driven: set[asyncio.Task[Any]] = field(default_factory=set[asyncio.Task[Any]])
     _scheduling: bool = False
     _price_history: bool = True
     _priors: bool = False
+    _xp: bool = False
     _started: bool = False
     _elite_design: EliteDesign | None = None
 
@@ -412,7 +417,9 @@ class BotHarness:
             await self._settle()
         self.clock.move_to(target)
 
-    async def start_scheduling(self, *, price_history: bool = True, priors: bool = False) -> None:
+    async def start_scheduling(
+        self, *, price_history: bool = True, priors: bool = False, xp: bool = False
+    ) -> None:
         """Start the bot's scheduled jobs as production does at startup (startup refresh and
         catch-up first, then the plan), and keep them running across ``restart``. Off by default
         so tests that script FPL answers are not disturbed by scheduled fetches.
@@ -420,10 +427,13 @@ class BotHarness:
         nightly archive (ticket 37), for tests that count another feature's FPL requests.
         ``priors=True`` adds the once-a-season read of prior-season totals (ticket 45: one
         ``element-summary`` per Footballer), which is left out otherwise, like the Elite
-        sampler, so it does not take request slots in other features' tests."""
+        sampler, so it does not take request slots in other features' tests. ``xp=True`` adds the
+        xP job (ticket 49), left out otherwise so other features' tests don't run the model or
+        see its requests and owner DMs."""
         self._scheduling = True
         self._price_history = price_history
         self._priors = priors
+        self._xp = xp
         self._start_scheduling()
         await self._settle()
 
@@ -436,6 +446,8 @@ class BotHarness:
             self.app.scheduler.remove(self.app.price_archive.plan)
         if not self._priors:
             self.app.scheduler.remove(self.app.priors.plan)
+        if not self._xp:
+            self.app.scheduler.remove(self.app.xp.plan)
 
     async def start_up(self) -> None:
         """Start the bot as production does (``app.start()``: migration check, Telegram poll,
@@ -535,6 +547,7 @@ class BotHarness:
             telegram_request=self.telegram,
             heartbeat_pinger=self.heartbeat,
             elite_design=self._elite_design,
+            model_in_use=self.model_in_use,
         )
         await self.app.__aenter__()
         if self._started:

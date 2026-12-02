@@ -15,6 +15,7 @@ The job needs FPL's clubs to name the CSV's clubs, so it is planned only once re
 for the season is stored (the startup refresh stores it, then the scheduler re-plans).
 """
 
+import asyncio
 import logging
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -57,6 +58,12 @@ class OddsJob:
         self._stats = stats
         self._team_strength = team_strength
         self._completions = completions
+        self._lock = asyncio.Lock()  # held while a run is rating
+
+    async def idle(self) -> None:
+        """Wait for a run in progress, if any (the xP job reads its ratings)."""
+        async with self._lock:
+            pass
 
     async def plan(self, now: datetime) -> list[PlannedRun]:
         """Planner (``Scheduler.add``): today's 06:00 UK run unless done, and tomorrow's."""
@@ -79,43 +86,46 @@ class OddsJob:
 
     def job(self) -> Job:
         async def job(fpl: FplSource) -> None:
-            now = self._clock.now()
-            season = season_of(now)
-            period = night_period(now.astimezone(UK_ZONE).date())
-            if await self._completions.done(ODDS_JOB, season, period):
-                log.info("team strength for %s already rated", period)
-                return
-            matches = await self._football_data.season_matches(season)
-            clubs = await self._reference.club_names(season)
-            fixtures = await self._reference.fixtures(season)
-            evidence = match_evidence(
-                matches, clubs, fixtures, await self._stats.club_expected_goals(season)
-            )
-            scheduled = [ScheduledFixture(f.id, f.home_club_id, f.away_club_id) for f in fixtures]
-            strength = team_strength(clubs, evidence, scheduled, now)
-            await self._team_strength.save(
-                season,
-                now,
-                base=strength.base,
-                home_advantage=strength.home_advantage,
-                matches=strength.matches,
-                ratings={
-                    club: (strength.attack[club], strength.defence[club])
-                    for club in strength.attack
-                },
-                expected_goals={
-                    f.fixture_id: (f.home_expected_goals, f.away_expected_goals)
-                    for f in strength.fixtures
-                },
-            )
-            await self._completions.record(ODDS_JOB, season, period, now)
-            log.info(
-                "team strength rated from %d matches for %d fixtures",
-                strength.matches,
-                len(strength.fixtures),
-            )
+            async with self._lock:
+                await self._rate()
 
         return job
+
+    async def _rate(self) -> None:
+        now = self._clock.now()
+        season = season_of(now)
+        period = night_period(now.astimezone(UK_ZONE).date())
+        if await self._completions.done(ODDS_JOB, season, period):
+            log.info("team strength for %s already rated", period)
+            return
+        matches = await self._football_data.season_matches(season)
+        clubs = await self._reference.club_names(season)
+        fixtures = await self._reference.fixtures(season)
+        evidence = match_evidence(
+            matches, clubs, fixtures, await self._stats.club_expected_goals(season)
+        )
+        scheduled = [ScheduledFixture(f.id, f.home_club_id, f.away_club_id) for f in fixtures]
+        strength = team_strength(clubs, evidence, scheduled, now)
+        await self._team_strength.save(
+            season,
+            now,
+            base=strength.base,
+            home_advantage=strength.home_advantage,
+            matches=strength.matches,
+            ratings={
+                club: (strength.attack[club], strength.defence[club]) for club in strength.attack
+            },
+            expected_goals={
+                f.fixture_id: (f.home_expected_goals, f.away_expected_goals)
+                for f in strength.fixtures
+            },
+        )
+        await self._completions.record(ODDS_JOB, season, period, now)
+        log.info(
+            "team strength rated from %d matches for %d fixtures",
+            strength.matches,
+            len(strength.fixtures),
+        )
 
 
 def match_evidence(
