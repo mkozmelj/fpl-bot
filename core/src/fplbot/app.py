@@ -199,6 +199,8 @@ class FplBotApp:
         # Team ratings and per-fixture expected goals, for the xP model (ticket 46).
         self.team_strength = TeamStrengthStore(self.engine)
 
+        # Scout overrides and their shadow (ticket 54).
+        self.scout_store = ScoutStore(self.engine)
         # What the owner's reports on the bot's own predictions score (ticket 58).
         self.accuracy_reader = AccuracyReader(xp=self.xp_store, stats=self.footballer_stats_store)
 
@@ -279,6 +281,8 @@ class FplBotApp:
                     reader=self.accuracy_reader,
                     reference=self.reference,
                     elite=self.elite_store,
+                    scout=self.scout_store,
+                    claude_overrides_live=claude_overrides_live,
                 ),
                 on_settings_changed=lambda: self.scheduler.rebuild(),
                 on_goal_changed=lambda: self.followed_leagues.recompute_soon(),
@@ -418,7 +422,6 @@ class FplBotApp:
             team_strength=self.team_strength,
         )
         # Scout overrides applied by every xP run, and the shadow comparison (ticket 54).
-        self.scout_store = ScoutStore(self.engine)
         self.scout = Scout(self.scout_store, claude_live=claude_overrides_live)
         # Claude's reading of the news the regex can't, inside each deadline run (ticket 56).
         self.leftover_scout = LeftoverScout(

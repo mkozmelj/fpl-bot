@@ -756,6 +756,69 @@ def captain_report_unknown(who: str) -> str:
     return f"{who}: not published"
 
 
+SCOUT_REPORT_SCORED = (
+    "Final Gameweeks, the Footballers some override moved, against what they played and "
+    "scored. MAE, lower is better."
+)
+SCOUT_REPORT_EMPTY = (
+    "Nothing scored yet: a Gameweek's deadline -90 shadow is scored once it is final."
+)
+SCOUT_WAYS = ("No overrides", "Regex", "Regex + Claude")
+
+
+def scout_report_header(season: str) -> str:
+    return f"Scout shadow · {season}"
+
+
+def scout_report_moved(
+    footballer_gameweeks: int, gameweeks: int, by_regex: int, by_claude: int
+) -> str:
+    return (
+        f"All overrides: {_count(footballer_gameweeks, 'Footballer-Gameweek')} over "
+        f"{_count(gameweeks, 'Gameweek')} (moved by the regex: {by_regex}, by Claude: "
+        f"{by_claude})"
+    )
+
+
+def scout_report_claude(footballer_gameweeks: int, gameweeks: int) -> str:
+    return (
+        f"Claude-affected: {_count(footballer_gameweeks, 'Footballer-Gameweek')} over "
+        f"{_count(gameweeks, 'Gameweek')}"
+    )
+
+
+def scout_report_line(way: str, minutes: float | None, xp: float | None) -> str:
+    return f"{way}: minutes {_figure(minutes, 1)} · xP {_figure(xp)}"
+
+
+def claude_bar(
+    met: bool,
+    gameweeks: int,
+    footballer_gameweeks: int,
+    with_claude: float | None,
+    without: float | None,
+    needs: tuple[int, int],
+) -> str:
+    """``with_claude``, ``without``: minutes MAE over the Claude-affected Footballer-Gameweeks.
+    ``needs``: the Gameweeks and Footballer-Gameweeks the bar asks for."""
+    if met:
+        return (
+            f"Claude bar: MET. Over {gameweeks} Gameweeks and {footballer_gameweeks} affected "
+            f"Footballer-Gameweeks its minutes MAE is {_figure(with_claude, 1)}, against "
+            f"{_figure(without, 1)} with no overrides."
+        )
+    return (
+        f"Claude bar: NOT met. It takes at least {needs[0]} Gameweeks (now "
+        f"{gameweeks}), at least {needs[1]} affected Footballer-Gameweeks "
+        f"(now {footballer_gameweeks}) and a lower minutes MAE than with no overrides "
+        f"({_figure(with_claude, 1)} against {_figure(without, 1)})."
+    )
+
+
+def claude_overrides(live: bool) -> str:
+    return f"Claude overrides are {'on' if live else 'off'}."
+
+
 def _count(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
 

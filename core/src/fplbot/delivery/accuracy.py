@@ -11,14 +11,17 @@ from fplbot.advice.captain import elite_cohort
 from fplbot.advice.captain_report import CaptainPicks, captain_picks
 from fplbot.advice.outlook import FixtureOutlook, Outlook
 from fplbot.advice.price_accuracy import price_accuracy
+from fplbot.advice.scout_report import Group, scout_report
 from fplbot.advice.xp_accuracy import PREDICTORS, GameweekResult, bar, score
 from fplbot.clock import UK_ZONE, Clock
 from fplbot.delivery import texts
 from fplbot.delivery.accuracy_data import AccuracyReader, DeadlineForecast, result
 from fplbot.delivery.price_accuracy import render_accuracy
+from fplbot.prediction.settings import CLAUDE_BAR_FOOTBALLER_GAMEWEEKS, CLAUDE_BAR_GAMEWEEKS
 from fplbot.store.elite import EliteStore
 from fplbot.store.price_history import PriceHistoryStore
 from fplbot.store.reference import ReferenceStore
+from fplbot.store.scout import ScoutStore
 from fplbot.store.seasons import season_of
 
 log = logging.getLogger(__name__)
@@ -35,7 +38,11 @@ class Accuracy:
         reader: AccuracyReader,
         reference: ReferenceStore,
         elite: EliteStore,
+        scout: ScoutStore,
+        claude_overrides_live: bool,
     ) -> None:
+        self._scout_store = scout
+        self._claude_live = claude_overrides_live
         self._clock = clock
         self._reference = reference
         self._elite = elite
@@ -52,6 +59,8 @@ class Accuracy:
                 blocks = await self._xp(season)
             case "captain":
                 blocks = await self._captain(season)
+            case "scout":
+                blocks = await self._scout(season)
             case _:
                 return [texts.ACCURACY_VIEWS]
         log.info("accuracy report shown")
@@ -114,6 +123,45 @@ class Accuracy:
                     lines.append(texts.captain_report_pick(who, name, forecast.points(footballer)))
             blocks.append("\n".join(lines))
         return blocks
+
+    async def _scout(self, season: str) -> list[str]:
+        report = scout_report(await self._scout_store.shadow(season))
+        blocks = [texts.scout_report_header(season)]
+        moved, claude = report.moved, report.claude
+        if not moved.footballer_gameweeks:
+            blocks = [f"{blocks[0]}\n{texts.SCOUT_REPORT_EMPTY}"]
+        else:
+            title = texts.scout_report_moved(
+                moved.footballer_gameweeks,
+                moved.gameweeks,
+                report.moved_by_regex,
+                claude.footballer_gameweeks,
+            )
+            blocks = [
+                f"{blocks[0]}\n{texts.SCOUT_REPORT_SCORED}",
+                "\n".join([title, *_ways(moved)]),
+            ]
+            if claude.footballer_gameweeks:
+                title = texts.scout_report_claude(claude.footballer_gameweeks, claude.gameweeks)
+                blocks.append("\n".join([title, *_ways(claude)]))
+        bar = texts.claude_bar(
+            report.claude_bar_met,
+            claude.gameweeks,
+            claude.footballer_gameweeks,
+            claude.claude.minutes,
+            claude.none.minutes,
+            (CLAUDE_BAR_GAMEWEEKS, CLAUDE_BAR_FOOTBALLER_GAMEWEEKS),
+        )
+        blocks.append(f"{bar}\n{texts.claude_overrides(self._claude_live)}")
+        return blocks
+
+
+def _ways(group: Group) -> list[str]:
+    ways = (group.none, group.regex, group.claude)
+    return [
+        texts.scout_report_line(way, errors.minutes, errors.xp)
+        for way, errors in zip(texts.SCOUT_WAYS, ways, strict=True)
+    ]
 
 
 def _in_order(picks: CaptainPicks) -> tuple[int | None, ...]:

@@ -9,12 +9,15 @@ The default clock is Thursday 19 Nov 2026 18:00 UTC. Footballers: 101 Testkeeper
 """
 
 from collections.abc import Mapping
-from dataclasses import fields
+from dataclasses import fields, replace
 from datetime import timedelta
 from typing import Any
 
+import pytest
+
 from fplbot.sources.fpl import FplLiveFootballer, FplSource
 from fplbot.store.elite import EliteFigures, FootballerShares
+from fplbot.store.scout import ScoutShadowRow
 from fplbot.store.xp import XpFixtureRow, XpFootballerRow
 from tests.advice_world import answer, recorded
 from tests.harness import BotHarness
@@ -276,4 +279,118 @@ async def test_captain_before_anything_is_scored_says_so(bot: BotHarness) -> Non
     assert await ask(bot, "/accuracy captain") == (
         "Captain report: nothing scored yet. A Gameweek is scored once it is final, if its "
         "deadline -90 xP run was made."
+    )
+
+
+# --- scout ---------------------------------------------------------------------------------
+
+# (minutes, xP) predicted with no overrides, with the regex's, and with Claude's too; then
+# what was played and scored.
+type Way = tuple[float, float]
+
+
+def moved(
+    gameweek: int, footballer: int, none: Way, regex: Way, claude: Way, actual: tuple[int, int]
+) -> ScoutShadowRow:
+    return ScoutShadowRow(
+        gameweek,
+        footballer,
+        "baseline",
+        xmins_none=none[0],
+        xmins_regex=regex[0],
+        xmins_claude=claude[0],
+        xp_none=none[1],
+        xp_regex=regex[1],
+        xp_claude=claude[1],
+        actual_minutes=actual[0],
+        actual_points=actual[1],
+    )
+
+
+async def shadowed(bot: BotHarness, gameweek: int, *rows: ScoutShadowRow) -> None:
+    await bot.app.scout_store.replace_shadow(SEASON, gameweek, rows)
+
+
+async def test_scout_compares_the_three_ways_and_says_the_claude_bar_is_not_met(
+    bot: BotHarness,
+) -> None:
+    await shadowed(
+        bot,
+        11,
+        moved(11, STRIKEWELL, (60, 4.0), (30, 2.0), (30, 2.0), (20, 1)),  # the regex only
+        moved(11, BENCHWOOD, (80, 5.0), (80, 5.0), (40, 2.5), (30, 2)),  # Claude only
+    )
+    await shadowed(bot, 12, moved(12, FAKESSON, (70, 3.0), (70, 3.0), (90, 4.0), (90, 6)))
+    unscored = moved(13, TESTKEEPER, (70, 3.0), (10, 1.0), (10, 1.0), (0, 0))
+    await shadowed(bot, 13, replace(unscored, actual_minutes=None, actual_points=None))
+
+    assert await ask(bot, "/accuracy scout") == (
+        "Scout shadow · 2026-27\n"
+        "Final Gameweeks, the Footballers some override moved, against what they played and "
+        "scored. MAE, lower is better.\n"
+        "\n"
+        "All overrides: 3 Footballer-Gameweeks over 2 Gameweeks (moved by the regex: 1, by "
+        "Claude: 2)\n"
+        "No overrides: minutes 36.7 · xP 3.00\n"
+        "Regex: minutes 26.7 · xP 2.33\n"
+        "Regex + Claude: minutes 6.7 · xP 1.17\n"
+        "\n"
+        "Claude-affected: 2 Footballer-Gameweeks over 2 Gameweeks\n"
+        "No overrides: minutes 35.0 · xP 3.00\n"
+        "Regex: minutes 35.0 · xP 3.00\n"
+        "Regex + Claude: minutes 5.0 · xP 1.25\n"
+        "\n"
+        "Claude bar: NOT met. It takes at least 8 Gameweeks (now 2), at least 30 affected "
+        "Footballer-Gameweeks (now 2) and a lower minutes MAE than with no overrides (5.0 "
+        "against 35.0).\n"
+        "Claude overrides are off."
+    )
+
+
+@pytest.mark.parametrize(
+    ("claude_minutes", "bar"),
+    [
+        (
+            40,
+            "Claude bar: MET. Over 8 Gameweeks and 32 affected Footballer-Gameweeks its minutes "
+            "MAE is 10.0, against 30.0 with no overrides.",
+        ),
+        (
+            90,
+            "Claude bar: NOT met. It takes at least 8 Gameweeks (now 8), at least 30 affected "
+            "Footballer-Gameweeks (now 32) and a lower minutes MAE than with no overrides (60.0 "
+            "against 30.0).",
+        ),
+    ],
+)
+async def test_scout_claude_bar_needs_enough_cases_and_a_lower_minutes_error(
+    bot: BotHarness, claude_minutes: int, bar: str
+) -> None:
+    for gameweek in range(4, 12):
+        await shadowed(
+            bot,
+            gameweek,
+            *(
+                moved(gameweek, f, (60, 3.0), (60, 3.0), (claude_minutes, 2.0), (30, 2))
+                for f in (TESTKEEPER, FAKESSON, GATEKEEP, BENCHWOOD)
+            ),
+        )
+
+    assert f"{bar}\nClaude overrides are off." in await ask(bot, "/accuracy scout")
+
+
+async def test_scout_before_anything_is_scored_still_says_the_bar_is_not_met(
+    bot: BotHarness,
+) -> None:
+    bot.claude_overrides_live = True
+    await bot.restart()
+
+    assert await ask(bot, "/accuracy scout") == (
+        "Scout shadow · 2026-27\n"
+        "Nothing scored yet: a Gameweek's deadline -90 shadow is scored once it is final.\n"
+        "\n"
+        "Claude bar: NOT met. It takes at least 8 Gameweeks (now 0), at least 30 affected "
+        "Footballer-Gameweeks (now 0) and a lower minutes MAE than with no overrides (n/a "
+        "against n/a).\n"
+        "Claude overrides are on."
     )
