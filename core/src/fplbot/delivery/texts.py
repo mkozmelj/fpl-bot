@@ -353,14 +353,14 @@ def captain_vice(name: str, xp: float) -> str:
 def captain_vice_reason(floor: int, start: int) -> str:
     """``floor`` and ``start`` in whole percent."""
     return (
-        "Evidence: the highest xP among your starters in a different match with at least an "
-        f"{floor}% chance to start ({start}%)."
+        "Evidence: the highest xP among the starters /bench picks in a different match with at "
+        f"least an {floor}% chance to start ({start}%)."
     )
 
 
 def captain_no_vice(floor: int) -> str:
     return (
-        "Vice-captain: none of your starters in a different match has at least an "
+        "Vice-captain: none of the starters /bench picks in a different match has at least an "
         f"{floor}% chance to start."
     )
 

@@ -86,23 +86,11 @@ def bench_advice(
 ) -> BenchAdvice | None:
     """``squad``: the 15, ``starter`` saying who is in the current XI. ``None`` if their known
     positions don't make two goalkeepers and a legal XI (a position is unknown)."""
-    by_position = {
-        position: sorted((f for f in squad if f.position == position), key=_preference)
-        for position in (GOALKEEPER, *OUTFIELD)
-    }
-    if len(by_position[GOALKEEPER]) != 2 or sum(map(len, by_position.values())) != len(squad):
+    best = best_xi(squad)
+    if best is None:
         return None
-    lineups: list[tuple[Formation, tuple[Outlook, ...]]] = []
-    for formation in FORMATIONS:
-        if all(len(by_position[p]) >= n for p, n in zip(OUTFIELD, formation, strict=True)):
-            outfield = [
-                f for p, n in zip(OUTFIELD, formation, strict=True) for f in by_position[p][:n]
-            ]
-            lineups.append((formation, (by_position[GOALKEEPER][0], *outfield)))
-    if not lineups:
-        return None
-    formation, xi = max(lineups, key=lambda lineup: _strength(lineup[1]))
-    goalkeeper = by_position[GOALKEEPER][1]
+    formation, xi = best
+    goalkeeper = next(f for f in squad if f.position == GOALKEEPER and f not in xi)
     bench = [f for f in squad if f not in xi and f.position != GOALKEEPER]
     if chip == Chip.BENCH_BOOST:
         # Nobody needs to come on: the bench is listed as starters are chosen.
@@ -118,6 +106,27 @@ def bench_advice(
         _blank_cover(xi, goalkeeper, [s.outlook for s in subs], shape, settings),
         chip,
     )
+
+
+def best_xi(squad: Sequence[Outlook]) -> tuple[Formation, tuple[Outlook, ...]] | None:
+    """The legal formation and XI with the most xP (the goalkeeper first, then by position);
+    ``None`` as for ``bench_advice``."""
+    by_position = {
+        position: sorted((f for f in squad if f.position == position), key=_preference)
+        for position in (GOALKEEPER, *OUTFIELD)
+    }
+    if len(by_position[GOALKEEPER]) != 2 or sum(map(len, by_position.values())) != len(squad):
+        return None
+    lineups: list[tuple[Formation, tuple[Outlook, ...]]] = []
+    for formation in FORMATIONS:
+        if all(len(by_position[p]) >= n for p, n in zip(OUTFIELD, formation, strict=True)):
+            outfield = [
+                f for p, n in zip(OUTFIELD, formation, strict=True) for f in by_position[p][:n]
+            ]
+            lineups.append((formation, (by_position[GOALKEEPER][0], *outfield)))
+    if not lineups:
+        return None
+    return max(lineups, key=lambda lineup: _strength(lineup[1]))
 
 
 def _preference(f: Outlook) -> tuple[float, float, bool, int]:

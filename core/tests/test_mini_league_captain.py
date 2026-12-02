@@ -31,8 +31,8 @@ from tests.test_season_rollover import rows
 TIE = {212: 6.3, 102: 6.0, 209: 5.9}
 EVERYONE = (101, 102, 103, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213)
 VICE_REASON = (
-    "Evidence: the highest xP among your starters in a different match with at least an 85% "
-    "chance to start (89%)."
+    "Evidence: the highest xP among the starters /bench picks in a different match with at "
+    "least an 85% chance to start (89%)."
 )
 
 
