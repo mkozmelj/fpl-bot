@@ -37,14 +37,14 @@ core/
                                  report.py, cli.py
     optimisation/                Phase 3, empty
     advice/                      pure decisions (Gaps, Rivals, Price alert, captain.py,
-                                 mini_league.py: the Mini-league state and captain;
+                                 bench.py, mini_league.py: the Mini-league state and captain;
                                  outlook.py: a Squad's Footballers in the advised Gameweek)
     explain/                     Phase 2, empty
     delivery/                    telegram.py (PTB wiring), conversation.py (text in, replies out),
                                  member_flow/ (Members' commands: flow.py routes to join,
                                  settings, leave, watch, views), texts.py (all wording),
                                  advice_basis.py (the Squad, xP table and header captain and
-                                 bench advice share), captain.py (/captain),
+                                 bench advice share), captain.py (/captain), bench.py (/bench),
                                  mini_league.py (/captain for the Mini-league Goal),
                                  rate_limit.py,
                                  owner_alerts.py (deduplicated owner incident DMs)

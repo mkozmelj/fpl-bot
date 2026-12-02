@@ -18,6 +18,7 @@ from fplbot.clock import UK_ZONE, Clock, SystemClock
 from fplbot.config import Config
 from fplbot.delivery import telegram, texts
 from fplbot.delivery.advice_basis import AdviceBasisReader
+from fplbot.delivery.bench import Bench
 from fplbot.delivery.captain import Captain
 from fplbot.delivery.conversation import Conversation
 from fplbot.delivery.elite import EliteGaps
@@ -222,6 +223,7 @@ class FplBotApp:
                         history=self.rival_history_store,
                     ),
                 ),
+                bench=Bench(basis=self.advice_basis),
                 on_team_linked=on_team_linked,
                 price_history=self.price_history,
                 on_settings_changed=lambda: self.scheduler.rebuild(),

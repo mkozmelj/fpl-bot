@@ -157,6 +157,8 @@ class AdviceSettings:
     hopeless_z: float = -2.0
     hopeless_gameweeks: int = 4
     differential_gameweeks: int = 6
+    # A starter or sub less likely than this to start is likely to blank (/bench's warning).
+    blank_start_probability: float = 0.5
 
 
 DEFAULT_ADVICE_SETTINGS = AdviceSettings()
