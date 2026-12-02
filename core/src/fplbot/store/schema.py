@@ -242,6 +242,40 @@ class WhyCall(Base):
     calls: Mapped[int] = mapped_column(Integer)
 
 
+# --- Member notes (ticket 57): Member data, written by ``store/notes.py`` ---
+
+
+class MemberNote(Base):
+    """One ``/note`` a Member sent to Claude for a Gameweek. ``body`` is NULL when it could not
+    be read or was removed: the row still counts toward the Gameweek's limit."""
+
+    __tablename__ = "member_notes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id", ondelete="CASCADE"), index=True)
+    gameweek: Mapped[int] = mapped_column(SmallInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    body: Mapped[str | None] = mapped_column(String(500))
+
+
+class MemberNoteOverride(Base):
+    """A note's overlay: the override Claude read in it for one Footballer, applied to its
+    Member's advice only."""
+
+    __tablename__ = "member_note_overrides"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    note_id: Mapped[int] = mapped_column(
+        ForeignKey("member_notes.id", ondelete="CASCADE"), index=True
+    )
+    footballer_id: Mapped[int] = mapped_column(Integer)
+    start_probability_change: Mapped[float] = mapped_column(Float)
+    minutes_change: Mapped[float] = mapped_column(Float)
+    confidence: Mapped[str] = mapped_column(String(8))
+
+
 # --- Job completion rows (ticket 31): one per idempotent job and period ---
 
 

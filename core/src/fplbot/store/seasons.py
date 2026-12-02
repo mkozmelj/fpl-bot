@@ -49,6 +49,8 @@ from fplbot.store.schema import (
     MemberBackupMessage,
     MemberGameweek,
     MemberLeague,
+    MemberNote,
+    MemberNoteOverride,
     MemberPick,
     OwnerNotice,
     PriceChange,
@@ -114,7 +116,8 @@ def bootstrap_season(bootstrap: Mapping[str, Any]) -> str | None:
 # one of the two lists (a test checks): a new table must opt in or out here.
 #
 # Cleared (all rows not of the new season are deleted): Rival picks, Followed leagues and
-# Member and Rival history (spec: "Member and Rival history is cleared at rollover").
+# Member and Rival history (spec: "Member and Rival history is cleared at rollover") and Member
+# notes.
 CLEARED_AT_ROLLOVER: tuple[type[Base], ...] = (
     RivalPick,
     RivalGameweek,
@@ -125,6 +128,8 @@ CLEARED_AT_ROLLOVER: tuple[type[Base], ...] = (
     MemberPick,
     MemberGameweek,
     WhyCall,
+    MemberNoteOverride,
+    MemberNote,
 )
 # Kept, each row under its own season key: Members and their settings (Goal, timezone, alert
 # time; a Watch list's old rows simply stop counting: Footballer ids are per season), invites,
