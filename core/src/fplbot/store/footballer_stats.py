@@ -1,4 +1,4 @@
-"""Per-Gameweek Footballer stats (ticket 33), kept across seasons.
+"""Per-Gameweek Footballer stats (ticket 33), kept across seasons: what the xP model reads.
 
 Written once per finished Gameweek from ``event/{gw}/live/`` (``jobs/footballer_stats.py``).
 Footballer ids are FPL element ids, renumbered every season, so every read is per ``season``.
@@ -13,9 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from fplbot.sources.fpl import FplLiveFootballer
 from fplbot.store.schema import Footballer, FootballerGameweekStats
-
-# The Gap's Phase 1 weight: average points over this many finished Gameweeks.
-RECENT_GAMEWEEKS = 4
 
 
 class FootballerStatsStore:
@@ -51,37 +48,6 @@ class FootballerStatsStore:
                 (row.gameweek, FplLiveFootballer(**{name: getattr(row, name) for name in names}))
                 for row in rows
             ]
-
-    async def average_points(
-        self, season: str, gameweeks: int = RECENT_GAMEWEEKS
-    ) -> dict[int, float]:
-        """Each Footballer's average points over the latest ``gameweeks`` Gameweeks with stored
-        stats (fewer early in the season). A Footballer missing from one of them (e.g. not yet
-        signed) counts 0 there. Empty when nothing is stored."""
-        async with self._sessions() as session:
-            recent = list(
-                await session.scalars(
-                    select(FootballerGameweekStats.gameweek)
-                    .where(FootballerGameweekStats.season == season)
-                    .distinct()
-                    .order_by(FootballerGameweekStats.gameweek.desc())
-                    .limit(gameweeks)
-                )
-            )
-            if not recent:
-                return {}
-            rows = await session.execute(
-                select(
-                    FootballerGameweekStats.footballer_id,
-                    func.sum(FootballerGameweekStats.total_points),
-                )
-                .where(
-                    FootballerGameweekStats.season == season,
-                    FootballerGameweekStats.gameweek.in_(recent),
-                )
-                .group_by(FootballerGameweekStats.footballer_id)
-            )
-            return {footballer: total / len(recent) for footballer, total in rows.tuples()}
 
     async def club_expected_goals(self, season: str) -> dict[tuple[int, int], float]:
         """``{(gameweek, club id): FPL xG}``: the sum of the expected goals of each club's

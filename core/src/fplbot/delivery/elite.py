@@ -2,8 +2,8 @@
 on demand only.
 
 Reads what the post-deadline job stored: the Elite cohort's XI and captain shares at the last
-deadline (``store/elite.py``), the Member's Squad at that deadline and average points over the
-last 4 finished Gameweeks as the weight. The Gap itself is ticket 33's pure ``advice/gap.py``,
+deadline (``store/elite.py``), the Member's Squad at that deadline and the next Gameweek's xP
+from the model in use as the weight. The Gap itself is ticket 33's pure ``advice/gap.py``,
 with the sample's margin of error. Rendered in the shape of ``eliteMessage`` in the Gap
 prototype. Figures of another Gameweek are never shown in place of the last deadline's.
 """
@@ -12,8 +12,8 @@ from fplbot.advice.gap import GapLine, Shares, gap
 from fplbot.clock import Clock
 from fplbot.delivery import texts
 from fplbot.delivery.gap_lines import backing, name, percent, signed, xi_line
+from fplbot.delivery.xp import XpReader
 from fplbot.store.elite import EliteStore
-from fplbot.store.footballer_stats import FootballerStatsStore
 from fplbot.store.members import MemberRecord
 from fplbot.store.reference import ReferenceStore
 from fplbot.store.seasons import season_of
@@ -32,13 +32,13 @@ class EliteGaps:
         reference: ReferenceStore,
         squads: SquadStore,
         elite: EliteStore,
-        stats: FootballerStatsStore,
+        xp: XpReader,
     ) -> None:
         self._clock = clock
         self._reference = reference
         self._squads = squads
         self._elite = elite
-        self._stats = stats
+        self._xp = xp
 
     async def reply(self, member: MemberRecord, argument: str) -> str:
         words = argument.lower().split()
@@ -63,9 +63,10 @@ class EliteGaps:
         squad = await self._squads.latest_squad(member.number, season, deadlines.last.id)
         if squad is None:
             return texts.gap_no_squad(deadlines.last.id)
-        weights = await self._stats.average_points(season)
-        if not weights:
-            return texts.RIVALS_NO_STATS
+        upcoming = deadlines.next
+        next_xp = await self._xp.in_gameweek(season, upcoming.id if upcoming else None)
+        if next_xp is None:
+            return texts.GAP_NO_XP
         reference = {
             footballer: Shares(xi=shares.xi, captain=shares.captain)
             for footballer, shares in figures.footballers.items()
@@ -73,14 +74,13 @@ class EliteGaps:
         result = gap(
             backing(squad),
             reference,
-            weights,
+            next_xp.xp,
             margin_of_error=figures.margin_of_error,
             captain_only=captain_only,
         )
         ids = {line.footballer_id for line in (*result.you_back, *result.they_back)}
         names = await self._reference.footballer_names(season, ids)
         render = _captain_line if captain_only else xi_line
-        upcoming = deadlines.next
         lines = [
             texts.gap_header(cohort, captain_only),
             texts.gap_sample(
@@ -94,7 +94,7 @@ class EliteGaps:
             else texts.gap_previous_figures(figures.gameweek, current),
             texts.rivals_squad_as_of(squad.gameweek, upcoming.id if upcoming else None),
             "",
-            texts.gap_edge_explained(cohort),
+            texts.gap_edge_explained(cohort, next_xp.model),
         ]
         for title, side in (
             (texts.RIVALS_YOU_BACK, result.you_back),
