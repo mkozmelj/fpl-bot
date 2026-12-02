@@ -54,6 +54,8 @@ from fplbot.store.schema import (
     PricePrediction,
     PriceSnapshot,
     RivalPick,
+    ScoutOverride,
+    ScoutShadow,
     Season,
     TeamRating,
     TeamStrengthRun,
@@ -148,6 +150,8 @@ KEPT_AT_ROLLOVER: tuple[type[Base], ...] = (
     XpRun,
     XpFootballer,
     XpFixture,
+    ScoutOverride,
+    ScoutShadow,
 )
 
 

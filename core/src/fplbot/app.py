@@ -44,6 +44,7 @@ from fplbot.jobs.priors import Priors
 from fplbot.jobs.rival_picks import RivalPicks
 from fplbot.jobs.runner import JobRunner
 from fplbot.jobs.scheduler import Scheduler, daily
+from fplbot.jobs.scout import Scout, ShadowScoring
 from fplbot.jobs.storage_check import (
     STORAGE_CHECK_AT,
     STORAGE_CHECK_JOB,
@@ -51,7 +52,7 @@ from fplbot.jobs.storage_check import (
 )
 from fplbot.jobs.xp import XP_JOB, XpJob
 from fplbot.jobs.xp_snapshot import SnapshotBuilder
-from fplbot.prediction.settings import MODEL_IN_USE
+from fplbot.prediction.settings import CLAUDE_OVERRIDES_LIVE, MODEL_IN_USE
 from fplbot.prediction.xp_table import ModelName
 from fplbot.sources.fake import (
     DEFAULT_FIXTURES_DIR,
@@ -74,6 +75,7 @@ from fplbot.store.price_history import PriceHistoryStore
 from fplbot.store.priors import PriorStore
 from fplbot.store.reference import ReferenceStore
 from fplbot.store.rivals import RivalPicksStore
+from fplbot.store.scout import ScoutStore
 from fplbot.store.seasons import Seasons
 from fplbot.store.squads import SquadStore
 from fplbot.store.team_strength import TeamStrengthStore
@@ -99,6 +101,7 @@ class FplBotApp:
         heartbeat_pinger: Pinger | None = None,
         elite_design: EliteDesign | None = ELITE_DESIGN,
         model_in_use: ModelName = MODEL_IN_USE,
+        claude_overrides_live: bool = CLAUDE_OVERRIDES_LIVE,
     ) -> None:
         self.clock: Clock = clock or SystemClock()
         self.started_at = self.clock.now()
@@ -329,6 +332,9 @@ class FplBotApp:
             priors=self.priors_store,
             team_strength=self.team_strength,
         )
+        # Scout overrides applied by every xP run, and the shadow comparison (ticket 54).
+        self.scout_store = ScoutStore(self.engine)
+        self.scout = Scout(self.scout_store, claude_live=claude_overrides_live)
         self.xp = XpJob(
             clock=self.clock,
             snapshots=self.snapshots,
@@ -336,9 +342,15 @@ class FplBotApp:
             reference=self.reference,
             completions=self.completions,
             odds=self.odds,
+            scout=self.scout,
             model_in_use=model_in_use,
         )
         self.scheduler.add(self.xp.plan)
+        self.scheduler.add(
+            ShadowScoring(
+                clock=self.clock, store=self.scout_store, completions=self.completions
+            ).plan
+        )
         self.scheduler.add(self.price_archive.plan)
         self.scheduler.add(
             daily(MEMBER_BACKUP_JOB, self.member_backup.run, MEMBER_BACKUP_AT, UK_ZONE)

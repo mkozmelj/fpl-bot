@@ -1,17 +1,18 @@
 """The xP job ("xp", ticket 49): run both models and store their tables.
 
-Each run builds a snapshot (``xp_snapshot.py``), computes the Core model and the Baseline and
-stores both as the season's current run (``store/xp.py``). It predicts from the next deadline's
-Gameweek, so after the last deadline of a season nothing runs. Three triggers, each with its own
-``xp`` completion row, so each runs once:
+Each run builds a snapshot (``xp_snapshot.py``), computes the Core model and the Baseline with
+the Scout overrides (``scout.py``) and stores both as the season's current run
+(``store/xp.py``). It predicts from the next deadline's Gameweek, so after the last deadline of a
+season nothing runs. Three triggers, each with its own ``xp`` completion row, so each runs
+once:
 
 - **final** (period ``final-gw10``): after ``gw_final`` has completed, planned as soon as that
   Gameweek's completion row is there (so also at startup, when missed).
 - **morning** (period: the UK date): daily at 06:30 UK, after the 06:00 odds fetch (it waits for
   one still running). A missed one is redone at startup until the next 06:30.
 - **deadline** (period ``deadline-gw11``): at deadline -90 minutes with a fresh
-  ``bootstrap-static``; this run also stores FPL's ``ep_next``. Missed, it is redone only while
-  the deadline hasn't passed.
+  ``bootstrap-static``; this run also stores FPL's ``ep_next`` and the Scout shadow. Missed,
+  it is redone only while the deadline hasn't passed.
 
 A run that fails stores nothing, so advice keeps using the previous current run; the owner is
 told (see ``app.py``: at the first failure) and it is not retried before the next trigger or
@@ -28,6 +29,7 @@ from fplbot.jobs.gameweek_final import GW_FINAL_COMPLETION
 from fplbot.jobs.odds import OddsJob
 from fplbot.jobs.runner import Job, waiting_while_updating
 from fplbot.jobs.scheduler import PlannedRun, daily_occurrences
+from fplbot.jobs.scout import Scout
 from fplbot.jobs.xp_snapshot import SnapshotBuilder
 from fplbot.prediction.baseline import baseline_xp
 from fplbot.prediction.settings import MODEL_IN_USE
@@ -68,6 +70,7 @@ class XpJob:
         reference: ReferenceStore,
         completions: CompletionStore,
         odds: OddsJob,
+        scout: Scout,
         model_in_use: ModelName = MODEL_IN_USE,
     ) -> None:
         self._clock = clock
@@ -76,6 +79,7 @@ class XpJob:
         self._reference = reference
         self._completions = completions
         self._odds = odds
+        self._scout = scout
         self._model_in_use: ModelName = model_in_use
         # Catch-up may start several triggers at once: one run at a time, in turn.
         self._lock = asyncio.Lock()
@@ -184,8 +188,9 @@ class XpJob:
         return waiting_while_updating(job, self._clock)
 
     async def _run(self, snapshot: Snapshot, trigger: XpTrigger) -> None:
-        core = core_xp(snapshot, ())
-        baseline = baseline_xp(snapshot, ())
+        scout = await self._scout.overrides(snapshot)
+        core = core_xp(snapshot, scout.applied)
+        baseline = baseline_xp(snapshot, scout.applied)
         ep_next = {f.id: f.ep_next for f in snapshot.footballers} if trigger == "deadline" else {}
         footballers = [
             XpFootballerRow(f, core.decayed[f], baseline.decayed[f], ep_next.get(f))
@@ -201,6 +206,9 @@ class XpJob:
             footballers=footballers,
             fixtures=_fixture_rows(core, baseline),
         )
+        await self._scout.save_regex(snapshot, scout)
+        if trigger == "deadline":
+            await self._scout.save_shadow(snapshot, scout, self._model_in_use)
         log.info(
             "xp run (%s) stored for gameweeks %d-%d", trigger, core.gameweeks[0], core.gameweeks[-1]
         )

@@ -18,6 +18,12 @@ from fplbot.prediction.xp_table import ModelName
 # that records the backtest result.
 MODEL_IN_USE: ModelName = "baseline"
 
+# Whether Claude-derived Scout overrides (and Members' notes) change advice (spec 43, "Scout
+# overrides"). Off until the shadow comparison shows they beat no overrides on minutes MAE over
+# at least 8 Gameweeks with at least 30 affected Footballer-Gameweeks; the owner turns it on by
+# hand, in a PR that records that result.
+CLAUDE_OVERRIDES_LIVE = False
+
 
 def _by_position(gkp: float, defender: float, mid: float, fwd: float) -> dict[Position, float]:
     return {"GKP": gkp, "DEF": defender, "MID": mid, "FWD": fwd}
@@ -86,6 +92,10 @@ class XpSettings:
     news_never_back: frozenset[str] = frozenset({"u", "n"})  # left the club, or on loan
     # P(60+ minutes | started) rises linearly from 0 at the first to 1 at the second.
     sixty_minutes_ramp: tuple[float, float] = (30.0, 90.0)
+
+    # --- Regex Scout (``scout.py``) ---
+    # Availability in the first Gameweek on or after an "Expected back" date.
+    scout_first_back_availability: float = 0.5
 
     # --- Baseline ---
     baseline_recent_gameweeks: int = 5  # the last-5 average

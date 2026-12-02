@@ -26,6 +26,7 @@ core/
     store/                       schema.py, migrations/ (Alembic), members.py, seasons.py, db.py
     prediction/                  the xP model, pure (no database, clock or network):
                                  snapshot.py (inputs, Scout overrides), xp_model.py (Core),
+                                 scout.py (regex reading of FPL's news into overrides),
                                  baseline.py, minutes.py, scoring.py (season rules),
                                  team_ratings.py (team strength, per-fixture expected goals),
                                  settings.py (every tunable), xp_table.py (output)
@@ -57,7 +58,11 @@ core/
                                  priority; store/priors.py),
                                  xp.py (the xP job: after gw_final, 06:30 UK, deadline -90),
                                  xp_snapshot.py (builds the model's input; runs are stored by
-                                 store/xp.py and read by advice through delivery/xp.py)
+                                 store/xp.py and read by advice through delivery/xp.py),
+                                 scout.py (which overrides each run applies, the deadline
+                                 run's shadow and its scoring after gw_final; store/scout.py.
+                                 Claude-derived overrides count only once
+                                 settings.CLAUDE_OVERRIDES_LIVE is turned on)
   tests/
     harness.py                   THE test seam (see below)
     conftest.py                  throwaway database + `bot` fixture
@@ -155,7 +160,8 @@ async def test_example(bot: BotHarness) -> None:
 
 The one approved exception (spec 43) is the xP model: `tests/test_xp_model.py` and
 `tests/test_xp_baseline.py` call `core_xp` / `baseline_xp` directly with small hand-built
-snapshots, with no bot or database. The backtest is an owner tool outside the bot: its tests go
+snapshots, with no bot or database; `tests/test_scout_news.py` does the same for the regex
+Scout's `read_news`. The backtest is an owner tool outside the bot: its tests go
 through its CLI and, for the no-leakage check, its pure `walk_forward`.
 
 Helpers: `bot.owner`, `bot.private_chat(user_id)`, `bot.group_chat(chat_id, user_id)`,
@@ -196,7 +202,8 @@ reads `bootstrap-static` every hour of the day; a test counting another feature'
 starts with `bot.start_scheduling(price_history=False)`. The once-a-season prior-season read
 (one `element-summary` per Footballer) is left out unless a test passes `priors=True`.
 The xP job is left out the same way unless a test passes `xp=True`. `bot.model_in_use = "core"`
-then `bot.restart()` switches the xP model advice uses.
+then `bot.restart()` switches the xP model advice uses; `bot.claude_overrides_live = True` and a
+restart switches Claude-derived Scout overrides on.
 `FakeTelegram._result` answers Bot API methods; add a case when the bot starts calling a new
 method whose result it reads.
 

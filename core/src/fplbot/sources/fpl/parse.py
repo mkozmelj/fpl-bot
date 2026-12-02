@@ -164,6 +164,8 @@ def _reference(data: dict[str, Any]) -> FplReference:
                 corners_and_indirect_freekicks_order=_optional_int(
                     element.get("corners_and_indirect_freekicks_order")
                 ),
+                news=str(element.get("news") or ""),
+                scout_news_link=str(element.get("scout_news_link") or "") or None,
             )
             for element in data["elements"]
         ),
