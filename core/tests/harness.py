@@ -498,12 +498,18 @@ class BotHarness:
         """Run the bot until all work in flight is finished or asleep on the fake clock."""
         loop = asyncio.get_running_loop()
         give_up = loop.time() + SETTLE_TIMEOUT_SECONDS
+        idle = 0
         while True:
             for _ in range(5):
                 await asyncio.sleep(0)
             busy = self._awake_work()
-            if not busy:
+            # Idle twice running: a task whose wait has just been answered (a Claude reply
+            # ahead of its timeout) looks parked for the loop turns until it wakes.
+            idle = 0 if busy else idle + 1
+            if idle == 2:
                 return
+            if not busy:
+                continue
             if loop.time() > give_up:
                 raise AssertionError("the bot did not settle: something waits outside the clock")
             await asyncio.wait(busy, timeout=0.01)
