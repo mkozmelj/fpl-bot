@@ -23,6 +23,7 @@ class FootballerIn:
     chance_of_playing_this_round: int | None = None  # percent
     chance_of_playing_next_round: int | None = None  # percent
     ep_next: float | None = None  # FPL's own expected points for the next Gameweek
+    news: str = ""  # FPL's news text, read by the regex Scout (``scout.py``)
 
 
 @dataclass(frozen=True)
@@ -104,11 +105,17 @@ class Snapshot:
 
 @dataclass(frozen=True)
 class Override:
-    """A Scout override (regex, Claude, or a Member's note): it replaces the model's start
-    probability and/or minutes if started for one Footballer, in one Gameweek or (``gameweek``
-    ``None``) the whole horizon. Later overrides in the sequence win, field by field."""
+    """A Scout override (regex, Claude, or a Member's note) of one Footballer's minutes, in one
+    Gameweek or (``gameweek`` ``None``) the whole horizon. Overrides apply in sequence: a
+    replacing field wins over the model and earlier overrides, a ``*_change`` field adds to the
+    value so far. Results stay within 0 to 1 and 0 to 90."""
 
     footballer_id: int
     gameweek: int | None = None
     start_probability: float | None = None  # 0 to 1
     minutes_if_started: float | None = None  # 0 to 90
+    # The share of his usual start probability (before news) left to him: replaces the model's
+    # reading of FPL's status and chance of playing (0 = out, 1 = as usual).
+    availability: float | None = None
+    start_probability_change: float | None = None  # -1 to 1
+    minutes_change: float | None = None  # in minutes if started
