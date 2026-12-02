@@ -23,6 +23,9 @@ MODEL_IN_USE: ModelName = "baseline"
 # at least 8 Gameweeks with at least 30 affected Footballer-Gameweeks; the owner turns it on by
 # hand, in a PR that records that result.
 CLAUDE_OVERRIDES_LIVE = False
+# The shadow evidence that bar asks for, as ``/accuracy scout`` checks it.
+CLAUDE_BAR_GAMEWEEKS = 8
+CLAUDE_BAR_FOOTBALLER_GAMEWEEKS = 30
 
 
 def _by_position(gkp: float, defender: float, mid: float, fwd: float) -> dict[Position, float]:

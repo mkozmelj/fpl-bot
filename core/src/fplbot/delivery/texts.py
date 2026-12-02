@@ -667,7 +667,182 @@ def price_alert_failed(code: str, job: str) -> str:
     return f"{owner_alert(code, job)} Tonight's Price alerts were not sent."
 
 
-# --- /accuracy (ticket 37): owner only ---
+# --- /accuracy (tickets 37 and 58): owner only ---
+
+ACCURACY_VIEWS = (
+    "Accuracy views (owner only):\n"
+    "/accuracy xp: xP against what was scored\n"
+    "/accuracy captain: captain picks and their points\n"
+    "/accuracy scout: Scout overrides against actual minutes\n"
+    "/accuracy price: the price predictor"
+)
+
+XP_ACCURACY_EMPTY = (
+    "xP accuracy: nothing scored yet. A Gameweek is scored once it is final, if its deadline "
+    "-90 xP run was made."
+)
+_PREDICTOR_NAMES = {
+    "core": "Core",
+    "baseline": "Baseline",
+    "ep_next": "ep_next",
+    "last_5": "Last-5 average",
+}
+
+
+def xp_accuracy_header(season: str) -> str:
+    return (
+        f"xP accuracy · {season}\n"
+        "Deadline -90 runs, Footballers who played. Each line: MAE (lower is better) · rank "
+        "correlation (higher is better)."
+    )
+
+
+def xp_accuracy_season(gameweeks: int, footballers: int) -> str:
+    return (
+        f"Season to date · {_count(gameweeks, 'Gameweek')} · "
+        f"{_count(footballers, 'Footballer-Gameweek')}"
+    )
+
+
+def xp_accuracy_gameweek(gameweek: int, footballers: int) -> str:
+    return f"GW{gameweek} · {_count(footballers, 'Footballer')}"
+
+
+def xp_accuracy_line(predictor: str, mae: float | None, rank_correlation: float | None) -> str:
+    return f"{_PREDICTOR_NAMES[predictor]}  {_figure(mae)} · {_figure(rank_correlation)}"
+
+
+def xp_accuracy_bar(beating: bool) -> str:
+    return f"Core is {'' if beating else 'not '}beating ep_next on both."
+
+
+CAPTAIN_REPORT_EMPTY = (
+    "Captain report: nothing scored yet. A Gameweek is scored once it is final, if its "
+    "deadline -90 xP run was made."
+)
+CAPTAIN_PICKS = ("Bot", "Top xP", "FPL most captained", "ep_next")
+
+
+def captain_report_header(season: str, cohort: str) -> str:
+    return (
+        f"Captain report · {season}\n"
+        "Each pick's points in the Gameweek, not doubled. Bot: its Overall rank pick from every "
+        f"Footballer, ties broken by top {cohort} captain shares. xP is the deadline -90 run's, "
+        "from the model then in use."
+    )
+
+
+def captain_report_season(gameweeks: int, totals: Sequence[int]) -> str:
+    """``totals``: in the order of ``CAPTAIN_PICKS``; empty without a Gameweek to sum."""
+    header = f"Season to date · {_count(gameweeks, 'Gameweek')}"
+    if not totals:
+        return f"{header} with all four picks"
+    bot, top_xp, most_captained, ep_next = totals
+    return (
+        f"{header}\nBot {bot} · top xP {top_xp} · FPL most captained {most_captained} · "
+        f"ep_next {ep_next}"
+    )
+
+
+def captain_report_gameweek(gameweek: int, model: str) -> str:
+    return f"GW{gameweek} ({model_name(model)})"
+
+
+def captain_report_pick(who: str, name: str, points: int) -> str:
+    return f"{who}: {name} {points}"
+
+
+def captain_report_unknown(who: str) -> str:
+    return f"{who}: not published"
+
+
+SCOUT_REPORT_SCORED = (
+    "Final Gameweeks, the Footballers some override moved, against what they played and "
+    "scored. MAE, lower is better."
+)
+SCOUT_REPORT_EMPTY = (
+    "Nothing scored yet: a Gameweek's deadline -90 shadow is scored once it is final."
+)
+SCOUT_WAYS = ("No overrides", "Regex", "Regex + Claude")
+
+
+def scout_report_header(season: str) -> str:
+    return f"Scout shadow · {season}"
+
+
+def scout_report_moved(
+    footballer_gameweeks: int, gameweeks: int, by_regex: int, by_claude: int
+) -> str:
+    return (
+        f"All overrides: {_count(footballer_gameweeks, 'Footballer-Gameweek')} over "
+        f"{_count(gameweeks, 'Gameweek')} (moved by the regex: {by_regex}, by Claude: "
+        f"{by_claude})"
+    )
+
+
+def scout_report_claude(footballer_gameweeks: int, gameweeks: int) -> str:
+    return (
+        f"Claude-affected: {_count(footballer_gameweeks, 'Footballer-Gameweek')} over "
+        f"{_count(gameweeks, 'Gameweek')}"
+    )
+
+
+def scout_report_line(way: str, minutes: float | None, xp: float | None) -> str:
+    return f"{way}: minutes {_figure(minutes, 1)} · xP {_figure(xp)}"
+
+
+def claude_bar(
+    met: bool,
+    gameweeks: int,
+    footballer_gameweeks: int,
+    with_claude: float | None,
+    without: float | None,
+    needs: tuple[int, int],
+) -> str:
+    """``with_claude``, ``without``: minutes MAE over the Claude-affected Footballer-Gameweeks.
+    ``needs``: the Gameweeks and Footballer-Gameweeks the bar asks for."""
+    if met:
+        return (
+            f"Claude bar: MET. Over {gameweeks} Gameweeks and {footballer_gameweeks} affected "
+            f"Footballer-Gameweeks its minutes MAE is {_figure(with_claude, 1)}, against "
+            f"{_figure(without, 1)} with no overrides."
+        )
+    return (
+        f"Claude bar: NOT met. It takes at least {needs[0]} Gameweeks (now "
+        f"{gameweeks}), at least {needs[1]} affected Footballer-Gameweeks "
+        f"(now {footballer_gameweeks}) and a lower minutes MAE than with no overrides "
+        f"({_figure(with_claude, 1)} against {_figure(without, 1)})."
+    )
+
+
+def claude_overrides(live: bool) -> str:
+    return f"Claude overrides are {'on' if live else 'off'}."
+
+
+def accuracy_bar_changed(
+    beating: bool,
+    gameweek: int,
+    mae: tuple[float | None, float | None],
+    rank_correlation: tuple[float | None, float | None],
+) -> str:
+    """The owner's DM. ``mae``, ``rank_correlation``: (Core, ep_next), season to ``gameweek``."""
+    change = "now beats ep_next" if beating else "no longer beats ep_next on both"
+    return (
+        f"Core {change} on the season to date (to GW{gameweek}): MAE {_figure(mae[0])} against "
+        f"{_figure(mae[1])}, rank correlation {_figure(rank_correlation[0])} against "
+        f"{_figure(rank_correlation[1])}. /accuracy xp has the detail."
+    )
+
+
+def _count(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def _figure(value: float | None, digits: int = 2) -> str:
+    return "n/a" if value is None else f"{value:.{digits}f}"
+
+
+# --- /accuracy price (ticket 37) ---
 
 ACCURACY_EMPTY = (
     "Price predictor accuracy: nothing scored yet. A night's codes are scored once its 00:10 "

@@ -133,6 +133,9 @@ def _reference(data: dict[str, Any]) -> FplReference:
                 deadline=_when(event["deadline_time"]),
                 finished=bool(event.get("finished")),
                 data_checked=bool(event.get("data_checked")),
+                most_captained=None
+                if event.get("most_captained") is None
+                else int(event["most_captained"]),
             )
             for event in data["events"]
         ),

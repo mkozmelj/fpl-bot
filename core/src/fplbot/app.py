@@ -17,6 +17,8 @@ from telegram.request import BaseRequest
 from fplbot.clock import UK_ZONE, Clock, SystemClock
 from fplbot.config import Config
 from fplbot.delivery import telegram, texts
+from fplbot.delivery.accuracy import Accuracy
+from fplbot.delivery.accuracy_data import AccuracyReader
 from fplbot.delivery.advice_basis import AdviceBasisReader
 from fplbot.delivery.bench import Bench
 from fplbot.delivery.captain import Captain
@@ -32,6 +34,7 @@ from fplbot.delivery.xp import XpReader
 from fplbot.explain.api import ClaudeApi
 from fplbot.explain.claude import Claude
 from fplbot.explain.live import AnthropicClaudeApi
+from fplbot.jobs.accuracy_bar import AccuracyBar
 from fplbot.jobs.backfill import JOB_NAME as BACKFILL_JOB
 from fplbot.jobs.backfill import backfill_member
 from fplbot.jobs.elite import ELITE_DESIGN, EliteDesign, EliteSampler
@@ -197,6 +200,11 @@ class FplBotApp:
         # Team ratings and per-fixture expected goals, for the xP model (ticket 46).
         self.team_strength = TeamStrengthStore(self.engine)
 
+        # Scout overrides and their shadow (ticket 54).
+        self.scout_store = ScoutStore(self.engine)
+        # What the owner's reports on the bot's own predictions score (ticket 58).
+        self.accuracy_reader = AccuracyReader(xp=self.xp_store, stats=self.footballer_stats_store)
+
         # What captain and bench advice stand on (tickets 51-53).
         self.advice_basis = AdviceBasisReader(
             clock=self.clock, reference=self.reference, squads=self.squads, xp=self.xp_reader
@@ -268,7 +276,15 @@ class FplBotApp:
                     reference=self.reference,
                 ),
                 on_team_linked=on_team_linked,
-                price_history=self.price_history,
+                accuracy=Accuracy(
+                    clock=self.clock,
+                    price_history=self.price_history,
+                    reader=self.accuracy_reader,
+                    reference=self.reference,
+                    elite=self.elite_store,
+                    scout=self.scout_store,
+                    claude_overrides_live=claude_overrides_live,
+                ),
                 on_settings_changed=lambda: self.scheduler.rebuild(),
                 on_goal_changed=lambda: self.followed_leagues.recompute_soon(),
                 owner_status=self.status.report,
@@ -407,7 +423,6 @@ class FplBotApp:
             team_strength=self.team_strength,
         )
         # Scout overrides applied by every xP run, and the shadow comparison (ticket 54).
-        self.scout_store = ScoutStore(self.engine)
         self.scout = Scout(self.scout_store, claude_live=claude_overrides_live)
         # Claude's reading of the news the regex can't, inside each deadline run (ticket 56).
         self.leftover_scout = LeftoverScout(
@@ -442,6 +457,15 @@ class FplBotApp:
                 clock=self.clock, store=self.scout_store, completions=self.completions
             ).plan
         )
+        # One owner DM when the Core model starts or stops beating ep_next live (ticket 58).
+        self.accuracy_bar = AccuracyBar(
+            clock=self.clock,
+            reader=self.accuracy_reader,
+            completions=self.completions,
+            send=send_to_owner,
+            model_in_use=model_in_use,
+        )
+        self.scheduler.add(self.accuracy_bar.plan)
         self.scheduler.add(self.price_archive.plan)
         self.scheduler.add(
             daily(MEMBER_BACKUP_JOB, self.member_backup.run, MEMBER_BACKUP_AT, UK_ZONE)
