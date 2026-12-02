@@ -667,7 +667,64 @@ def price_alert_failed(code: str, job: str) -> str:
     return f"{owner_alert(code, job)} Tonight's Price alerts were not sent."
 
 
-# --- /accuracy (ticket 37): owner only ---
+# --- /accuracy (tickets 37 and 58): owner only ---
+
+ACCURACY_VIEWS = (
+    "Accuracy views (owner only):\n"
+    "/accuracy xp: xP against what was scored\n"
+    "/accuracy captain: captain picks and their points\n"
+    "/accuracy scout: Scout overrides against actual minutes\n"
+    "/accuracy price: the price predictor"
+)
+
+XP_ACCURACY_EMPTY = (
+    "xP accuracy: nothing scored yet. A Gameweek is scored once it is final, if its deadline "
+    "-90 xP run was made."
+)
+_PREDICTOR_NAMES = {
+    "core": "Core",
+    "baseline": "Baseline",
+    "ep_next": "ep_next",
+    "last_5": "Last-5 average",
+}
+
+
+def xp_accuracy_header(season: str) -> str:
+    return (
+        f"xP accuracy · {season}\n"
+        "Deadline -90 runs, Footballers who played. Each line: MAE (lower is better) · rank "
+        "correlation (higher is better)."
+    )
+
+
+def xp_accuracy_season(gameweeks: int, footballers: int) -> str:
+    return (
+        f"Season to date · {_count(gameweeks, 'Gameweek')} · "
+        f"{_count(footballers, 'Footballer-Gameweek')}"
+    )
+
+
+def xp_accuracy_gameweek(gameweek: int, footballers: int) -> str:
+    return f"GW{gameweek} · {_count(footballers, 'Footballer')}"
+
+
+def xp_accuracy_line(predictor: str, mae: float | None, rank_correlation: float | None) -> str:
+    return f"{_PREDICTOR_NAMES[predictor]}  {_figure(mae)} · {_figure(rank_correlation)}"
+
+
+def xp_accuracy_bar(beating: bool) -> str:
+    return f"Core is {'' if beating else 'not '}beating ep_next on both."
+
+
+def _count(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def _figure(value: float | None, digits: int = 2) -> str:
+    return "n/a" if value is None else f"{value:.{digits}f}"
+
+
+# --- /accuracy price (ticket 37) ---
 
 ACCURACY_EMPTY = (
     "Price predictor accuracy: nothing scored yet. A night's codes are scored once its 00:10 "

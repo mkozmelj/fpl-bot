@@ -34,6 +34,17 @@ class FootballerStatsStore:
                 statement.on_conflict_do_update(index_elements=keys, set_=updated)
             )
 
+    async def gameweeks(self, season: str) -> list[int]:
+        """The Gameweeks of ``season`` with stored stats (only final ones are read)."""
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(FootballerGameweekStats.gameweek)
+                .where(FootballerGameweekStats.season == season)
+                .distinct()
+                .order_by(FootballerGameweekStats.gameweek)
+            )
+            return list(rows)
+
     async def season_stats(self, season: str) -> list[tuple[int, FplLiveFootballer]]:
         """``(gameweek, stats)`` of every stored row of ``season``, by Gameweek and Footballer
         (the xP job's snapshot)."""

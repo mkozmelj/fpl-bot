@@ -17,6 +17,8 @@ from telegram.request import BaseRequest
 from fplbot.clock import UK_ZONE, Clock, SystemClock
 from fplbot.config import Config
 from fplbot.delivery import telegram, texts
+from fplbot.delivery.accuracy import Accuracy
+from fplbot.delivery.accuracy_data import AccuracyReader
 from fplbot.delivery.advice_basis import AdviceBasisReader
 from fplbot.delivery.bench import Bench
 from fplbot.delivery.captain import Captain
@@ -197,6 +199,9 @@ class FplBotApp:
         # Team ratings and per-fixture expected goals, for the xP model (ticket 46).
         self.team_strength = TeamStrengthStore(self.engine)
 
+        # What the owner's reports on the bot's own predictions score (ticket 58).
+        self.accuracy_reader = AccuracyReader(xp=self.xp_store, stats=self.footballer_stats_store)
+
         # What captain and bench advice stand on (tickets 51-53).
         self.advice_basis = AdviceBasisReader(
             clock=self.clock, reference=self.reference, squads=self.squads, xp=self.xp_reader
@@ -268,7 +273,11 @@ class FplBotApp:
                     reference=self.reference,
                 ),
                 on_team_linked=on_team_linked,
-                price_history=self.price_history,
+                accuracy=Accuracy(
+                    clock=self.clock,
+                    price_history=self.price_history,
+                    reader=self.accuracy_reader,
+                ),
                 on_settings_changed=lambda: self.scheduler.rebuild(),
                 on_goal_changed=lambda: self.followed_leagues.recompute_soon(),
                 owner_status=self.status.report,
