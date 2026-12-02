@@ -3,7 +3,8 @@
 Only the Member and config tables are exported: ``members`` (with each Member's Goal and
 settings), ``invites`` and ``watch_list``. The large tables (price snapshots, Elite aggregates)
 rely on Neon's restore window and the backfill job, so they are never in a backup. A new table
-holding Member data or settings joins ``BACKUP_TABLES`` here (parents before children).
+holding Member data or settings joins ``BACKUP_TABLES`` here (parents before children). The
+one exception is ``why_calls``, the day's ``/why`` count: nothing to restore.
 
 The export is plain ``INSERT`` statements in one transaction, for an empty database migrated to
 the schema revision named in the header (the runbook's restore drill: ``psql -f``).
