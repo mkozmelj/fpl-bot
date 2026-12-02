@@ -190,7 +190,8 @@ uv run python -m fplbot backtest --tune    # adds the settings grid on 2024/25 (
 No secrets, database or bot configuration. The first run downloads vaastav's per-Gameweek history
 (2024/25, 2025/26, and 2023/24's totals for priors) and the football-data.co.uk season CSVs into
 `.backtest-cache/` (git-ignored; `--cache-dir` moves it, `--offline` never downloads). It walks
-each season forward, so a Gameweek's forecast reads only what was public before its deadline,
+each season forward, so a Gameweek's forecast reads only what was public before its deadline
+(except that the fixture list is the final one: the history has no other),
 and scores the Core model, the Baseline, `ep_next` and the last-5 average. The report opens with
 a "bar met / bar not met" line per season for the Core switch-over PR. 2024/25 is the tuning
 season, 2025/26 the untouched check: tune only on 2024/25. vaastav has no `ep_next` (`xP` 0.0)

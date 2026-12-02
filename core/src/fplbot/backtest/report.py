@@ -190,8 +190,11 @@ def _method() -> list[str]:
         "- `ep_next` is vaastav's `xP` column (FPL's expected points for the Gameweek). For "
         "later Gameweeks it is repeated per club fixture; the last-5 average likewise.",
         "- Limits of the history: no FPL news (status, chance of playing) per Gameweek, so the "
-        "Core model and the Baseline see none while `ep_next` already includes it; the "
-        "fixture schedule is the season as finally played.",
+        "Core model and the Baseline see none while `ep_next` already includes it.",
+        "- The history has only the final fixture list, so a deadline's forecast sees later "
+        "postponements and the blank and double Gameweeks they made, which nobody knew then. "
+        "This can make the Core model, the Baseline and the last-5 average look better than "
+        "they would have live, mostly over the longer horizons.",
     ]
 
 

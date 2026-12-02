@@ -5,7 +5,8 @@ deadline.
 ``view_before`` cuts it down to a ``SeasonView``, the only thing predictions ever see:
 
 - the Footballers listed at the deadline (club, position, FPL's ``ep_next`` for the Gameweek);
-- the fixture schedule, without scores;
+- the fixture schedule, without scores (the history has only the final list, so later
+  postponements and doubles show: the one thing in a view that was not public then);
 - the per-Gameweek stats of finished Gameweeks only (before the predicted one);
 - each club's FPL expected goals per finished Gameweek;
 - the football-data.co.uk results (score, closing odds, match xG) of matches over before the
