@@ -33,6 +33,9 @@ HELP = (
     "/why captain  the captain advice with a short explanation\n"
     "/why bench  the same for the bench\n"
     "/why gap  the same for the Gap with the top 10k\n"
+    "/note <text>  team news you've seen, for your advice only\n"
+    "/note  show your notes\n"
+    "/note clear  remove your notes\n"
     "/league  your league table\n"
     "/rivals  where your Squad differs from your nearest Rivals\n"
     "/rivals all\n"
@@ -358,8 +361,8 @@ async def test_leaving_deletes_the_member_and_the_code_cannot_rejoin(bot: BotHar
 
     await alice.send("/leave")
     assert alice.last_reply == (
-        "This deletes everything I store about you: your team ID, Goal, Watch list, timezone "
-        "and chat ID. Your invite code cannot be reused. Continue?"
+        "This deletes everything I store about you: your team ID, Goal, Watch list, notes, "
+        "timezone and chat ID. Your invite code cannot be reused. Continue?"
     )
     assert alice.last_message.buttons == ["Delete my data", "Keep me"]
     await alice.press("Delete my data")

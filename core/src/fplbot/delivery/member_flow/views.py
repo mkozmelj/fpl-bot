@@ -1,5 +1,5 @@
-"""Advice commands: ``/squad``, ``/league``, ``/rivals``, ``/gap``, ``/captain``, ``/bench``
-and ``/why``. They are paused while a new season waits for the owner's ``/rollover``
+"""Advice commands: ``/squad``, ``/league``, ``/rivals``, ``/gap``, ``/captain``, ``/bench``,
+``/why`` and ``/note``. They are paused while a new season waits for the owner's ``/rollover``
 (``flow.py``)."""
 
 from zoneinfo import ZoneInfo
@@ -12,6 +12,7 @@ from fplbot.delivery.bench import Bench
 from fplbot.delivery.captain import Captain
 from fplbot.delivery.elite import EliteGaps
 from fplbot.delivery.member_flow.turn import Handlers, Turn
+from fplbot.delivery.notes import Notes
 from fplbot.delivery.rivals import RivalGaps
 from fplbot.delivery.why import Why
 from fplbot.sources.fpl import FplSource, LeagueKind
@@ -35,6 +36,7 @@ class AdviceViews:
         captain: Captain,
         bench: Bench,
         why: Why,
+        notes: Notes,
     ) -> None:
         self._fpl = fpl
         self._clock = clock
@@ -46,6 +48,7 @@ class AdviceViews:
         self._captain_advice = captain
         self._bench_advice = bench
         self._why_advice = why
+        self._notes = notes
 
     def handlers(self) -> Handlers:
         return Handlers(
@@ -57,6 +60,7 @@ class AdviceViews:
                 "/captain": self._captain,
                 "/bench": self._bench,
                 "/why": self._why,
+                "/note": self._note,
             }
         )
 
@@ -108,6 +112,9 @@ class AdviceViews:
 
     async def _why(self, turn: Turn, argument: str) -> None:
         turn.say(await self._why_advice.reply(turn.member, argument))
+
+    async def _note(self, turn: Turn, argument: str) -> None:
+        turn.say(await self._notes.reply(turn.member, argument))
 
 
 def _league_text(table: LeagueTable, team_id: int) -> str:

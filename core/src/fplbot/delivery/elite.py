@@ -39,6 +39,7 @@ class GapView:
     model: ModelName
     result: Gap
     names: dict[int, str]
+    notes_applied: bool | None  # as ``CurrentXp.notes_applied``
 
 
 class EliteGaps:
@@ -86,7 +87,9 @@ class EliteGaps:
         if squad is None:
             return texts.gap_no_squad(deadlines.last.id)
         upcoming = deadlines.next
-        next_xp = await self._xp.in_gameweek(season, upcoming.id if upcoming else None)
+        next_xp = await self._xp.in_gameweek(
+            member.number, season, upcoming.id if upcoming else None
+        )
         if next_xp is None:
             return texts.GAP_NO_XP
         reference = {
@@ -112,6 +115,7 @@ class EliteGaps:
             next_xp.model,
             result,
             names,
+            next_xp.notes_applied,
         )
 
 
@@ -132,6 +136,7 @@ def render(view: GapView) -> str:
         texts.rivals_squad_as_of(view.squad_gameweek, view.upcoming),
         "",
         texts.gap_edge_explained(view.cohort, view.model),
+        *texts.notes_in_advice(view.notes_applied),
     ]
     for title, side in (
         (texts.RIVALS_YOU_BACK, view.result.you_back),
