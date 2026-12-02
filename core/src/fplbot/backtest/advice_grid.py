@@ -9,6 +9,8 @@ Footballers, as a proxy for the choice it controls:
   that are not really level).
 - **Start-probability floor**: how many Footballers pass it per deadline, and the share of those
   who then started.
+- **Likely-blank threshold** (/bench's warning): among Footballers the model gives some chance
+  of starting but less than the threshold, how many there are and the share who didn't start.
 - **Differential allowance**: how often a second option is within the allowance of the top xP,
   and the points it scored minus the top option's.
 - **Sigma prior**: needs Rivals' weekly points, which the history lacks; not scored here.
@@ -24,6 +26,7 @@ from fplbot.prediction.snapshot import GameweekStatsIn
 
 TIE_BANDS = (0.1, 0.2, 0.3, 0.4, 0.5)
 START_PROBABILITY_FLOORS = (0.75, 0.8, 0.85, 0.9, 0.95)
+BLANK_THRESHOLDS = (0.3, 0.4, 0.5, 0.6, 0.7)
 SIGMA_PRIORS = (10.0, 12.5, 15.0, 17.5, 20.0)
 DIFFERENTIAL_ALLOWANCES = (0.05, 0.10, 0.15, 0.20)
 
@@ -61,6 +64,15 @@ def advice_grid(
                 (floor, _floor(season, forecasts, floor)) for floor in START_PROBABILITY_FLOORS
             ),
             default=defaults.vice_start_probability_floor,
+        ),
+        GridTable(
+            setting="blank_start_probability",
+            title="Likely-blank start probability (bench warning)",
+            columns=("Below per deadline (mean)", "Of those, didn't start"),
+            rows=tuple(
+                (threshold, _blanks(season, forecasts, threshold)) for threshold in BLANK_THRESHOLDS
+            ),
+            default=defaults.blank_start_probability,
         ),
         GridTable(
             setting="differential_allowance",
@@ -126,6 +138,20 @@ def _floor(season: Season, forecasts: Sequence[Forecast], floor: float) -> tuple
             outcome = season.outcome(footballer_id, forecast.gameweek)
             started.append(1.0 if outcome is not None and _started(outcome) else 0.0)
     return (_mean(passing), _mean(started))
+
+
+def _blanks(
+    season: Season, forecasts: Sequence[Forecast], threshold: float
+) -> tuple[float | None, ...]:
+    below: list[float] = []
+    missed: list[float] = []
+    for forecast in forecasts:
+        chosen = [f for f, p in forecast.start_probability.items() if 0 < p < threshold]
+        below.append(len(chosen))
+        for footballer_id in chosen:
+            outcome = season.outcome(footballer_id, forecast.gameweek)
+            missed.append(0.0 if outcome is not None and _started(outcome) else 1.0)
+    return (_mean(below), _mean(missed))
 
 
 def _started(outcome: GameweekStatsIn) -> bool:
