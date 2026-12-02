@@ -128,6 +128,16 @@ class ReferenceStore:
             g = await session.get(Gameweek, (season, gameweek))
         return None if g is None else GameweekInfo(g.id, g.deadline, g.finished, g.data_checked)
 
+    async def most_captained(self, season: str) -> dict[int, int]:
+        """``{Gameweek: Footballer id}``: FPL's most-captained Footballer, where it gave one."""
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(Gameweek.id, Gameweek.most_captained).where(
+                    Gameweek.season == season, Gameweek.most_captained.is_not(None)
+                )
+            )
+            return {gameweek: pick for gameweek, pick in rows.tuples() if pick is not None}
+
     async def club_names(self, season: str) -> dict[int, str]:
         """``{club id: FPL name}`` of ``season``'s clubs; empty before the first refresh."""
         async with self._sessions() as session:

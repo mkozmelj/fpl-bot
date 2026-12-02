@@ -112,6 +112,8 @@ class Gameweek(Base):
     deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished: Mapped[bool] = mapped_column(Boolean)
     data_checked: Mapped[bool] = mapped_column(Boolean)
+    # FPL's most-captained Footballer, for the owner's captain report (ticket 58).
+    most_captained: Mapped[int | None] = mapped_column(Integer)
 
 
 class Fixture(Base):

@@ -38,6 +38,8 @@ core/
     optimisation/                Phase 3, empty
     advice/                      pure decisions (Gaps, Rivals, Price alert, captain.py,
                                  bench.py, mini_league.py: the Mini-league state and captain;
+                                 xp_accuracy.py, captain_report.py, scout_report.py: the
+                                 owner's reports on the bot's own predictions;
                                  outlook.py: a Squad's Footballers in the advised Gameweek)
     explain/                     Claude, always optional: claude.py (what the bot calls: key,
                                  month's token ceiling, 20 s timeout, no retry, strict JSON),
@@ -54,6 +56,8 @@ core/
                                  mini_league.py (/captain for the Mini-league Goal),
                                  why.py (/why; why_data.py: all it may send Claude),
                                  notes.py (/note),
+                                 accuracy.py (the owner's /accuracy views; accuracy_data.py:
+                                 deadline runs against what was scored),
                                  rate_limit.py,
                                  owner_alerts.py (deduplicated owner incident DMs)
     jobs/                        runner.py (JobRunner: runs a job, reports outcome to the
@@ -73,6 +77,8 @@ core/
                                  xp.py (the xP job: after gw_final, 06:30 UK, deadline -90),
                                  xp_snapshot.py (builds the model's input; runs are stored by
                                  store/xp.py and read by advice through delivery/xp.py),
+                                 accuracy_bar.py (one owner DM when Core starts or stops
+                                 beating ep_next on the season to date),
                                  scout.py (which overrides each run applies, the
                                  "scout" job asking Claude about unread news, the deadline
                                  run's shadow and its scoring after gw_final; store/scout.py.

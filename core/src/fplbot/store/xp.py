@@ -180,14 +180,17 @@ class XpStore:
             )
             return [_row(XpFootballerRow, row) for row in rows]
 
-    async def fixtures(self, run_id: int) -> list[XpFixtureRow]:
-        """The run's fixture rows, by Footballer, Gameweek and fixture."""
+    async def fixtures(self, run_id: int, gameweek: int | None = None) -> list[XpFixtureRow]:
+        """The run's fixture rows (of ``gameweek`` if given), by Footballer, Gameweek and
+        fixture."""
+        statement = select(XpFixture).where(XpFixture.run_id == run_id)
+        if gameweek is not None:
+            statement = statement.where(XpFixture.gameweek == gameweek)
+        statement = statement.order_by(
+            XpFixture.footballer_id, XpFixture.gameweek, XpFixture.fixture_id
+        )
         async with self._sessions() as session:
-            rows = await session.scalars(
-                select(XpFixture)
-                .where(XpFixture.run_id == run_id)
-                .order_by(XpFixture.footballer_id, XpFixture.gameweek, XpFixture.fixture_id)
-            )
+            rows = await session.scalars(statement)
             return [_row(XpFixtureRow, row) for row in rows]
 
     async def ep_next(self, season: str, gameweek: int) -> dict[int, float]:
