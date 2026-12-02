@@ -41,7 +41,6 @@ from fplbot.config import Config
 from fplbot.explain.fake import FakeClaudeApi
 from fplbot.jobs.elite import EliteCohort, EliteDesign, WiderCohort
 from fplbot.jobs.runner import Job
-from fplbot.prediction.settings import CLAUDE_OVERRIDES_LIVE, MODEL_IN_USE
 from fplbot.prediction.xp_table import ModelName
 from fplbot.sources.fake import FakeFootballDataTransport, FakeFplTransport
 from fplbot.sources.fpl import FplResponse, Priority
@@ -391,9 +390,11 @@ class BotHarness:
     # The scriptable stand-in for Claude; used only once the bot has a key (give_claude_key).
     claude: FakeClaudeApi
     # The xP model advice uses; change it, then ``restart``, as a switch-over deploy would.
-    model_in_use: ModelName = MODEL_IN_USE
+    # Fixed here rather than read from ``prediction/settings.py`` (as is the next one), so the
+    # PR that flips the production setting changes no test's world.
+    model_in_use: ModelName = "baseline"
     # Whether Claude-derived Scout overrides change advice; change it, then ``restart``.
-    claude_overrides_live: bool = CLAUDE_OVERRIDES_LIVE
+    claude_overrides_live: bool = False
     logs: list[str] = field(default_factory=list[str])
     _update_ids: count[int] = field(default_factory=lambda: count(1))
     _driven: set[asyncio.Task[Any]] = field(default_factory=set[asyncio.Task[Any]])
@@ -728,6 +729,8 @@ async def running_bot(
         telegram_request=telegram,
         heartbeat_pinger=heartbeat,
         elite_design=elite_design,
+        model_in_use=BotHarness.model_in_use,
+        claude_overrides_live=BotHarness.claude_overrides_live,
         claude_api=claude,
     )
     harness = BotHarness(
