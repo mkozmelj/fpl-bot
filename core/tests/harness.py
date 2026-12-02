@@ -2,13 +2,18 @@
 
 A test drives the real bot (``FplBotApp``) the way Telegram and time would:
 
-- ``chat.send(text)`` feeds a Telegram update into the bot and waits until it is handled;
+- ``chat.send(text)`` feeds a Telegram update into the bot and waits until it is handled, a
+  reply worked out beside the update queue included; ``chat.post(text)`` only waits until the
+  queue can take the next update;
 - ``bot.advance(delta)`` moves the fake clock; once ``bot.start_scheduling()`` was called, the
   bot's scheduled jobs (``app.scheduler``) fire on the way, as they would in production;
   ``bot.start_up()`` runs the whole production startup instead (Telegram poll, scheduling,
   heartbeat pings recorded in ``bot.heartbeat.pings``, the ``ready sha=`` line);
 - the fake FPL transport (``bot.fpl``) serves recorded fixtures from ``tests/fixtures/fpl``,
   and ``bot.fpl.respond(path, ...)`` scripts awkward answers (403, 429, 503 "updating");
+  ``bot.football_data`` does the same for football-data.co.uk (``tests/fixtures/football-data``);
+- ``bot.claude`` is the scriptable stand-in for Claude, called only after
+  ``bot.give_claude_key()``;
 - Postgres is real: a throwaway database per test session, emptied before every test.
 
 Assert only on what chats receive (``chat.replies``), on what the owner is told, on log lines
@@ -35,9 +40,11 @@ from telegram.request import BaseRequest, RequestData
 from fplbot import logs
 from fplbot.app import FplBotApp
 from fplbot.config import Config
+from fplbot.explain.fake import FakeClaudeApi
 from fplbot.jobs.elite import EliteCohort, EliteDesign, WiderCohort
 from fplbot.jobs.runner import Job
-from fplbot.sources.fake import FakeFplTransport
+from fplbot.prediction.xp_table import ModelName
+from fplbot.sources.fake import FakeFootballDataTransport, FakeFplTransport
 from fplbot.sources.fpl import FplResponse, Priority
 
 OWNER_ID = 1000
@@ -332,6 +339,12 @@ class Chat:
     async def send(self, text: str) -> None:
         await self.harness.deliver_text(self, text)
 
+    async def post(self, text: str) -> None:
+        """Feed a Telegram update and return as soon as the bot could take the next one, with
+        no time passing: a reply that waits for Claude (``/why``, ``/note``) may still be
+        coming. Fails if the update holds the queue up."""
+        await self.harness.post_text(self, text)
+
     async def press(self, label: str, on: SentMessage | None = None) -> None:
         """Tap the inline button ``label`` on message ``on``; by default on the latest message
         that offers a button with that label. Pass an older message to tap a stale keyboard."""
@@ -380,12 +393,23 @@ class BotHarness:
     clock: FakeClock
     telegram: FakeTelegram
     fpl: FakeFplTransport
+    football_data: FakeFootballDataTransport
     heartbeat: FakeHeartbeatMonitor
+    # The scriptable stand-in for Claude; used only once the bot has a key (give_claude_key).
+    claude: FakeClaudeApi
+    # The xP model advice uses; change it, then ``restart``, as a switch-over deploy would.
+    # Fixed here rather than read from ``prediction/settings.py`` (as is the next one), so the
+    # PR that flips the production setting changes no test's world.
+    model_in_use: ModelName = "baseline"
+    # Whether Claude-derived Scout overrides change advice; change it, then ``restart``.
+    claude_overrides_live: bool = False
     logs: list[str] = field(default_factory=list[str])
     _update_ids: count[int] = field(default_factory=lambda: count(1))
     _driven: set[asyncio.Task[Any]] = field(default_factory=set[asyncio.Task[Any]])
     _scheduling: bool = False
     _price_history: bool = True
+    _priors: bool = False
+    _xp: bool = False
     _started: bool = False
     _elite_design: EliteDesign | None = None
 
@@ -409,14 +433,23 @@ class BotHarness:
             await self._settle()
         self.clock.move_to(target)
 
-    async def start_scheduling(self, *, price_history: bool = True) -> None:
+    async def start_scheduling(
+        self, *, price_history: bool = True, priors: bool = False, xp: bool = False
+    ) -> None:
         """Start the bot's scheduled jobs as production does at startup (startup refresh and
         catch-up first, then the plan), and keep them running across ``restart``. Off by default
         so tests that script FPL answers are not disturbed by scheduled fetches.
         ``price_history=False`` leaves out the hourly news reads, evening price snapshots and
-        nightly archive (ticket 37), for tests that count another feature's FPL requests."""
+        nightly archive (ticket 37), for tests that count another feature's FPL requests.
+        ``priors=True`` adds the once-a-season read of prior-season totals (ticket 45: one
+        ``element-summary`` per Footballer), which is left out otherwise, like the Elite
+        sampler, so it does not take request slots in other features' tests. ``xp=True`` adds the
+        xP job (ticket 49), left out otherwise so other features' tests don't run the model or
+        see its requests and owner DMs."""
         self._scheduling = True
         self._price_history = price_history
+        self._priors = priors
+        self._xp = xp
         self._start_scheduling()
         await self._settle()
 
@@ -427,6 +460,10 @@ class BotHarness:
     def _leave_out_features(self) -> None:
         if not self._price_history:
             self.app.scheduler.remove(self.app.price_archive.plan)
+        if not self._priors:
+            self.app.scheduler.remove(self.app.priors.plan)
+        if not self._xp:
+            self.app.scheduler.remove(self.app.xp.plan)
 
     async def start_up(self) -> None:
         """Start the bot as production does (``app.start()``: migration check, Telegram poll,
@@ -461,19 +498,26 @@ class BotHarness:
         """Run the bot until all work in flight is finished or asleep on the fake clock."""
         loop = asyncio.get_running_loop()
         give_up = loop.time() + SETTLE_TIMEOUT_SECONDS
+        idle = 0
         while True:
             for _ in range(5):
                 await asyncio.sleep(0)
             busy = self._awake_work()
-            if not busy:
+            # Idle twice running: a task whose wait has just been answered (a Claude reply
+            # ahead of its timeout) looks parked for the loop turns until it wakes.
+            idle = 0 if busy else idle + 1
+            if idle == 2:
                 return
+            if not busy:
+                continue
             if loop.time() > give_up:
                 raise AssertionError("the bot did not settle: something waits outside the clock")
             await asyncio.wait(busy, timeout=0.01)
 
     def _awake_work(self) -> list[asyncio.Task[Any]]:
-        """Tasks doing the bot's work (jobs, updates being handled, and the tasks they await)
-        that are neither asleep on the fake clock nor waiting only on tasks that are."""
+        """Tasks doing the bot's work (jobs, updates being handled, replies worked out beside
+        the update queue, and the tasks they await) that are neither asleep on the fake clock
+        nor waiting only on tasks that are."""
         tasks = [task for task in asyncio.all_tasks() if not task.done()]
         awaited: dict[asyncio.Task[Any], set[asyncio.Task[Any]]] = {task: set() for task in tasks}
         for task in tasks:
@@ -488,6 +532,7 @@ class BotHarness:
                 *self.app.jobs.running,
                 *self.app.scheduler.tasks,
                 *self.app.heartbeat.tasks,
+                *self.app.replies.running,
                 *self._driven,
             )
             if not task.done()
@@ -522,9 +567,13 @@ class BotHarness:
             self.config,
             clock=self.clock,
             fpl_transport=self.fpl,
+            football_data_transport=self.football_data,
             telegram_request=self.telegram,
             heartbeat_pinger=self.heartbeat,
             elite_design=self._elite_design,
+            model_in_use=self.model_in_use,
+            claude_overrides_live=self.claude_overrides_live,
+            claude_api=self.claude,
         )
         await self.app.__aenter__()
         if self._started:
@@ -533,6 +582,13 @@ class BotHarness:
         elif self._scheduling:
             self._start_scheduling()
             await self._settle()
+
+    async def give_claude_key(self, monthly_token_limit: int | None = None) -> None:
+        """Restart the bot with an (invented) ``ANTHROPIC_API_KEY``, so it calls ``claude``."""
+        config = replace(self.config, anthropic_api_key="test-anthropic-key")
+        if monthly_token_limit is not None:
+            config = replace(config, claude_monthly_token_limit=monthly_token_limit)
+        await self.restart(config=config)
 
     async def invited_friend(self, user_id: int) -> Chat:
         """A friend who has just redeemed an owner's invite: allow-listed, setup not started."""
@@ -555,6 +611,30 @@ class BotHarness:
         return member
 
     async def deliver_text(self, chat: Chat, text_: str) -> None:
+        await self._handled(self._text_update(chat, text_))
+
+    async def post_text(self, chat: Chat, text_: str) -> None:
+        task = asyncio.create_task(self.app.feed(self._text_update(chat, text_)))
+        self._driven.add(task)
+        try:
+            await self._settle()
+            assert task.done(), f"the update queue is held up by {text_!r}"
+            task.result()
+        finally:
+            self._driven.discard(task)
+
+    async def _handled(self, update: dict[str, Any]) -> None:
+        """Feed ``update`` and move time on as needed until everything it started is done."""
+
+        async def handle() -> None:
+            before = set(self.app.replies.running)
+            await self.app.feed(update)
+            if started := self.app.replies.running - before:
+                await asyncio.wait(started)
+
+        await self._until_done(asyncio.create_task(handle()))
+
+    def _text_update(self, chat: Chat, text_: str) -> dict[str, Any]:
         update_id = next(self._update_ids)
         message: dict[str, Any] = {
             "message_id": update_id,
@@ -565,8 +645,7 @@ class BotHarness:
         }
         if command := re.match(r"/\S+", text_):
             message["entities"] = [{"type": "bot_command", "offset": 0, "length": command.end()}]
-        update = {"update_id": update_id, "message": message}
-        await self._until_done(asyncio.create_task(self.app.feed(update)))
+        return {"update_id": update_id, "message": message}
 
     async def deliver_press(self, chat: Chat, on: SentMessage, callback_data: str) -> None:
         """Feed a ``callback_query`` update: ``chat``'s user tapped a button on message ``on``."""
@@ -585,8 +664,7 @@ class BotHarness:
                 "reply_markup": on.reply_markup,
             },
         }
-        update = {"update_id": update_id, "callback_query": query}
-        await self._until_done(asyncio.create_task(self.app.feed(update)))
+        await self._handled({"update_id": update_id, "callback_query": query})
 
     async def database_text(self) -> str:
         """Every row of every table, as text: for checking what is (not) stored."""
@@ -603,6 +681,7 @@ class BotHarness:
 
 FPL_FIXTURES = Path(__file__).parent / "fixtures" / "fpl"
 FPL_RESPONSES = Path(__file__).parent / "fixtures" / "fpl-responses"
+FOOTBALL_DATA_FIXTURES = Path(__file__).parent / "fixtures" / "football-data"
 
 
 def fpl_fixture(path: str) -> FplResponse:
@@ -677,14 +756,20 @@ async def running_bot(
     clock = FakeClock()
     telegram = FakeTelegram(clock)
     fpl = FakeFplTransport(clock=clock)
+    football_data = FakeFootballDataTransport(clock=clock)
     heartbeat = FakeHeartbeatMonitor(clock)
+    claude = FakeClaudeApi(clock)
     app = FplBotApp(
         config,
         clock=clock,
         fpl_transport=fpl,
+        football_data_transport=football_data,
         telegram_request=telegram,
         heartbeat_pinger=heartbeat,
         elite_design=elite_design,
+        model_in_use=BotHarness.model_in_use,
+        claude_overrides_live=BotHarness.claude_overrides_live,
+        claude_api=claude,
     )
     harness = BotHarness(
         app=app,
@@ -692,7 +777,9 @@ async def running_bot(
         clock=clock,
         telegram=telegram,
         fpl=fpl,
+        football_data=football_data,
         heartbeat=heartbeat,
+        claude=claude,
         _elite_design=elite_design,
     )
 

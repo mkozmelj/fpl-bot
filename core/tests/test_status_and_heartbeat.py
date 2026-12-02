@@ -26,7 +26,7 @@ async def test_owner_status_shows_uptime_version_completions_and_neon(bot: BotHa
 
     status = bot.owner.last_reply
     lines = status.splitlines()
-    assert lines[:7] == [
+    assert lines[:8] == [
         "Status",
         "Up 2 h 5 min · v0.1.0 (0123abc)",
         "Last completed:",
@@ -34,11 +34,17 @@ async def test_owner_status_shows_uptime_version_completions_and_neon(bot: BotHa
         "• picks: gw10, 19 Nov 18:00 UTC",
         "• elite: never",
         "• gw_final: gw10, 19 Nov 18:00 UTC",
+        "• odds: 2026-11-19, 19 Nov 18:00 UTC",
     ]
-    assert lines[7] == "Neon: reachable"
-    assert re.fullmatch(r"Database size: \d+(\.\d)? MB of 1024 MB \(\d+%\)", lines[8]), lines[8]
-    assert lines[9:] == [
+    assert lines[8] == "Neon: reachable"
+    assert re.fullmatch(r"Database size: \d+(\.\d)? MB of 1024 MB \(\d+%\)", lines[9]), lines[9]
+    assert lines[10:] == [
         "Compute hours: not readable without a Neon API key; see the Neon console.",
+        "Scout: not run yet · calls today: 0",
+        "xP: never run · model in use: Baseline",  # the xP job is off in this test
+        "Next xP runs: 20 Nov 06:30 UTC (morning), 21 Nov 09:30 UTC (deadline −90, GW11), "
+        "and after each GW is final",
+        "Claude: not configured · /why calls today: 0 · tokens this month: 0 of 2,000,000",
     ]
 
 

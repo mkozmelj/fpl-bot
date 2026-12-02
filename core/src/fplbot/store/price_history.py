@@ -5,7 +5,7 @@ leaves it). Every write is idempotent, so a re-run job changes nothing.
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from enum import StrEnum
 
@@ -70,30 +70,55 @@ class PriceHistoryStore:
                 await session.execute(insert(PriceSnapshot).values(values).on_conflict_do_nothing())
 
     async def log_news(self, season: str, observed_at: datetime, states: Iterable[FplNews]) -> int:
-        """Log each Footballer whose status or news differs from his latest logged row; the
-        number of rows written."""
+        """Log each Footballer whose status, news or chance of playing differs from his latest
+        logged row; the number of rows written."""
         async with self._sessions.begin() as session:
             latest = await session.execute(
-                select(FootballerNews.footballer_id, FootballerNews.status, FootballerNews.news)
+                select(
+                    FootballerNews.footballer_id,
+                    FootballerNews.status,
+                    FootballerNews.news,
+                    FootballerNews.chance_of_playing_this_round,
+                    FootballerNews.chance_of_playing_next_round,
+                )
                 .where(FootballerNews.season == season)
                 .distinct(FootballerNews.footballer_id)
                 .order_by(FootballerNews.footballer_id, FootballerNews.observed_at.desc())
             )
-            known = {row.footballer_id: (row.status, row.news) for row in latest}
+            known = {
+                row.footballer_id: (
+                    row.status,
+                    row.news,
+                    row.chance_of_playing_this_round,
+                    row.chance_of_playing_next_round,
+                )
+                for row in latest
+            }
             changed = [
-                {
-                    "season": season,
-                    "footballer_id": s.footballer_id,
-                    "observed_at": observed_at,
-                    "status": s.status,
-                    "news": s.news,
-                }
+                {"season": season, "observed_at": observed_at, **asdict(s)}
                 for s in states
-                if known.get(s.footballer_id) != (s.status, s.news)
+                if known.get(s.footballer_id)
+                != (
+                    s.status,
+                    s.news,
+                    s.chance_of_playing_this_round,
+                    s.chance_of_playing_next_round,
+                )
             ]
             if changed:
                 await session.execute(insert(FootballerNews).values(changed))
             return len(changed)
+
+    async def news_at(self, season: str, moment: datetime) -> dict[int, str]:
+        """Each logged Footballer's news text as of ``moment``."""
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(FootballerNews.footballer_id, FootballerNews.news)
+                .where(FootballerNews.season == season, FootballerNews.observed_at <= moment)
+                .distinct(FootballerNews.footballer_id)
+                .order_by(FootballerNews.footballer_id, FootballerNews.observed_at.desc())
+            )
+            return {row.footballer_id: row.news for row in rows}
 
     async def save_changes(self, season: str, changes: Iterable[FplPriceChange]) -> int:
         """Store the Price changes not stored yet; the number of new ones."""

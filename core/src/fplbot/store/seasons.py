@@ -28,15 +28,18 @@ from fplbot.clock import Clock
 from fplbot.sources.fpl import NewSeasonWaiting
 from fplbot.store.schema import (
     Base,
+    ClaudeMonth,
     Club,
     EliteChip,
     EliteOwnership,
     EliteSample,
     Fixture,
+    FixtureExpectedGoals,
     FollowedLeague,
     Footballer,
     FootballerGameweekStats,
     FootballerNews,
+    FootballerPrior,
     Gameweek,
     H2hOpponent,
     Invite,
@@ -46,20 +49,38 @@ from fplbot.store.schema import (
     MemberBackupMessage,
     MemberGameweek,
     MemberLeague,
+    MemberNote,
+    MemberNoteOverride,
     MemberPick,
     OwnerNotice,
     PriceChange,
     PricePrediction,
     PriceSnapshot,
+    RivalGameweek,
     RivalPick,
+    ScoutOverride,
+    ScoutRun,
+    ScoutShadow,
     Season,
+    TeamRating,
+    TeamStrengthRun,
     WatchedFootballer,
+    WhyCall,
+    XpFixture,
+    XpFootballer,
+    XpRun,
 )
 
 log = logging.getLogger(__name__)
 
 # A new FPL season's game opens in July; until then the previous season is current.
 _SEASON_START_MONTH = 7
+
+
+def previous_season(season: str) -> str:
+    """``"2026-27"`` -> ``"2025-26"``."""
+    first = int(season[:4]) - 1
+    return f"{first}-{(first + 1) % 100:02d}"
 
 
 def calendar_season(moment: datetime) -> str:
@@ -101,15 +122,20 @@ def bootstrap_season(bootstrap: Mapping[str, Any]) -> str | None:
 # one of the two lists (a test checks): a new table must opt in or out here.
 #
 # Cleared (all rows not of the new season are deleted): Rival picks, Followed leagues and
-# Member and Rival history (spec: "Member and Rival history is cleared at rollover").
+# Member and Rival history (spec: "Member and Rival history is cleared at rollover") and Member
+# notes.
 CLEARED_AT_ROLLOVER: tuple[type[Base], ...] = (
     RivalPick,
+    RivalGameweek,
     H2hOpponent,
     MemberLeague,
     LeagueStanding,
     FollowedLeague,
     MemberPick,
     MemberGameweek,
+    WhyCall,
+    MemberNoteOverride,
+    MemberNote,
 )
 # Kept, each row under its own season key: Members and their settings (Goal, timezone, alert
 # time; a Watch list's old rows simply stop counting: Footballer ids are per season), invites,
@@ -127,6 +153,7 @@ KEPT_AT_ROLLOVER: tuple[type[Base], ...] = (
     Gameweek,
     Fixture,
     FootballerGameweekStats,
+    FootballerPrior,
     PriceSnapshot,
     PriceChange,
     PricePrediction,
@@ -134,6 +161,16 @@ KEPT_AT_ROLLOVER: tuple[type[Base], ...] = (
     EliteSample,
     EliteOwnership,
     EliteChip,
+    TeamStrengthRun,
+    TeamRating,
+    FixtureExpectedGoals,
+    XpRun,
+    XpFootballer,
+    XpFixture,
+    ScoutOverride,
+    ScoutRun,
+    ScoutShadow,
+    ClaudeMonth,
 )
 
 

@@ -10,10 +10,14 @@
 
 **Blocked by:** 51: `/captain` for the Overall rank Goal
 
-**Status:** open
+**Status:** resolved
 
 - [ ] Each state (Ahead, Close, Behind with a differential, Behind without one, Hopeless) has a scenario test through the delivery seam.
 - [ ] σ uses the prior with fewer than 8 Gameweeks of history.
 - [ ] Rival history is fetched only for Members with the Mini-league Goal, and deleted when no Member follows the league.
 - [ ] A differential is labelled a variance choice.
 - [ ] XI, vice-captain and bench are unaffected by the Goal.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 502a9c5; review fix-ups in fa74173). Tests live in `core/tests/`.

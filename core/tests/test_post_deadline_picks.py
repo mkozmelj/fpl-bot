@@ -120,7 +120,7 @@ async def test_starting_after_missed_deadlines_catches_up_the_current_and_previo
     await alice.send("/squad")
 
     assert "entry/1001/event/11/picks" in bot.fpl.requested_paths
-    assert "member_picks: (1, '2026-27', 11, 11, 212, 2, True, False)" in (
+    assert "member_picks: (1, '2026-27', 11, 11, 212, 2, True, False, None)" in (
         await bot.database_text()
     )
     assert alice.last_reply == (

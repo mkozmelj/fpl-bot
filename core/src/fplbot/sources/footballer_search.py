@@ -14,6 +14,21 @@ from collections.abc import Iterable, Sequence
 from fplbot.sources.fpl import FplFootballer
 
 _WORD = re.compile(r"[a-z0-9]+")
+# Letters Unicode doesn't decompose into a plain letter and an accent (casefolded forms; casefold
+# itself turns ß into ss).
+_PLAIN = str.maketrans(
+    {
+        "ø": "o",
+        "ł": "l",
+        "đ": "d",
+        "ð": "d",
+        "ħ": "h",
+        "\u0131": "i",
+        "æ": "ae",
+        "œ": "oe",
+        "þ": "th",
+    }
+)
 
 
 def search(footballers: Iterable[FplFootballer], query: str) -> list[FplFootballer]:
@@ -30,6 +45,23 @@ def search(footballers: Iterable[FplFootballer], query: str) -> list[FplFootball
     return [f for f in candidates if any(compact in "".join(_WORD.findall(n)) for n in _names(f))]
 
 
+def mentioned(footballers: Iterable[FplFootballer], text: str) -> list[FplFootballer]:
+    """The Footballers ``text`` may be talking about (ticket 57's ``/note``): those whose short
+    name or surname appears whole in it, then those sharing a word of three letters or more
+    with either; each group in the given order. Generous on purpose: Claude does the reading."""
+    words = _WORD.findall(_fold(text))
+    said, sentence = set(words), f" {' '.join(words)} "
+    whole: list[FplFootballer] = []
+    partly: list[FplFootballer] = []
+    for footballer in footballers:
+        names = [_WORD.findall(_fold(n)) for n in (footballer.web_name, footballer.second_name)]
+        if any(name and f" {' '.join(name)} " in sentence for name in names):
+            whole.append(footballer)
+        elif any(len(word) >= 3 and word in said for name in names for word in name):
+            partly.append(footballer)
+    return [*whole, *partly]
+
+
 def _names(footballer: FplFootballer) -> tuple[str, str]:
     return _fold(footballer.web_name), _fold(footballer.full_name)
 
@@ -44,4 +76,5 @@ def _starts_words(typed: Sequence[str], words: Sequence[str]) -> bool:
 
 def _fold(text: str) -> str:
     decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+    bare = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return bare.casefold().translate(_PLAIN)

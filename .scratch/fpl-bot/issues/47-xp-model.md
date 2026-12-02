@@ -13,7 +13,7 @@
 
 **Blocked by:** None (can start immediately; use hand-built snapshots until 45 and 46 land)
 
-**Status:** open
+**Status:** resolved
 
 - [ ] Blank Gameweek gives 0; double Gameweek sums per-fixture xP.
 - [ ] Start probability 0 gives 0 xP; an override that sets minutes to 0 does the same.
@@ -22,3 +22,7 @@
 - [ ] Output is identical for identical input.
 - [ ] The Baseline returns the same shape and runs with only FPL fields.
 - [ ] One full run over about 700 Footballers and 5 Gameweeks takes well under 10 s on 1 vCPU.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in ed397af; review fix-ups in fa74173). Tests live in `core/tests/`.

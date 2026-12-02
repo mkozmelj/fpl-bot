@@ -9,3 +9,6 @@ def configure(level: int = logging.INFO) -> None:
     # httpx logs every request URL at INFO, and Telegram Bot API URLs contain the bot token.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
+    # The Anthropic SDK logs request bodies at DEBUG (ANTHROPIC_LOG): prompts are never logged.
+    for name in ("anthropic", "httpx2", "httpcore2"):
+        logging.getLogger(name).setLevel(logging.WARNING)

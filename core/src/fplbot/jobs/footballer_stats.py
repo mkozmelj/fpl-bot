@@ -3,8 +3,12 @@
 The Gameweek-final job reads it first for each Gameweek it covers (``fetch``). A launch backfill
 (the planner ``plan``, job "footballer-stats") reads it for every finished and checked Gameweek
 of the season that has none yet: at startup, and again an hour later while it keeps failing.
-Each Gameweek read gets a ``gw_stats`` completion row, so it is never read twice; with rows for
-every final Gameweek the planner plans nothing and no request is made.
+Each Gameweek read gets a ``gw_stats_v2`` completion row, so it is never read twice; with rows
+for every final Gameweek the planner plans nothing and no request is made.
+
+Phase 2 (ticket 45) added defensive contribution, cards, own goals and penalties to the stored
+row. Gameweeks read before that have only a ``gw_stats`` row (the Phase 1 key), so the launch
+backfill reads each of them once more to fill the new columns.
 """
 
 import asyncio
@@ -23,7 +27,8 @@ from fplbot.store.seasons import season_of
 log = logging.getLogger(__name__)
 
 STATS_JOB = "footballer-stats"  # the name the owner sees
-STATS_COMPLETION = "gw_stats"  # the completion row's job
+# The completion row's job. "_v2": the row also holds the Phase 2 columns (ticket 45).
+STATS_COMPLETION = "gw_stats_v2"
 
 
 class FootballerStats:

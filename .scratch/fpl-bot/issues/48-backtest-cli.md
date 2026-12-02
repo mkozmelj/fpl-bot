@@ -11,10 +11,14 @@
 
 **Blocked by:** 47: Expected-points model (pure) and the Baseline
 
-**Status:** open
+**Status:** resolved
 
 - [ ] CI runs the CLI on a tiny synthetic season fixture and checks the report format, with no network.
 - [ ] A leakage test proves no data after a Gameweek's deadline reaches that Gameweek's prediction.
 - [ ] The cache directory is in `.gitignore`, and gitleaks or a CI check fails if CSVs are added to the repo.
 - [ ] The report states the bar per season: beat `ep_next` on both MAE and rank correlation.
 - [ ] The run needs no secrets.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 0ef8a99; review fix-ups in fa74173). Tests live in `core/tests/`.

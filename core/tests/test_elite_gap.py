@@ -6,9 +6,10 @@ is Sat 21 Nov 11:00 UTC. No Elite figures exist before the first post-deadline r
 The ``elite_bot`` runs the sampler at test scale (``TEST_ELITE_DESIGN``): the cohort is the first
 40 managers of the overall league (entries 7700001-7700040 here) and the sample is the 20
 ranked highest. That gives a margin of error of ±15.7%, so an XI-share difference must beat
-31.4% to show. Team 1001's Squad and the weights (average points over GW7-10) are as described
-in ``test_rivals.py``: Alice starts Gatekeep, Backline, Wallace, Blockley, Tackleton, Fakesson
-(C), Passmore, Dribbleton, Crossley, Placeholder and Strikewell.
+31.4% to show. Team 1001's Squad and the weights (the next Gameweek's xP, ``NEXT_XP``, stored
+by ``predicted``) are as described in ``test_rivals.py``: Alice starts Gatekeep, Backline,
+Wallace, Blockley, Tackleton, Fakesson (C), Passmore, Dribbleton, Crossley, Placeholder and
+Strikewell.
 
 The 20 sampled Squads all start Testkeeper 101, Fakesson 102, Gatekeep 201, Benchwood 202,
 Backline 203, Blockley 205, Sparesby 207 and Strikewell 212, plus Tackleton 206 (16 of 20, 80%),
@@ -29,7 +30,7 @@ from typing import Any
 from fplbot.sources.fpl import FplResponse, FplSource, Priority
 from tests.harness import BotHarness, Chat
 from tests.test_league import Row, advance_to, member_with_goal, standings
-from tests.test_rivals import your_gw10_squad
+from tests.test_rivals import predicted, your_gw10_squad
 
 GW11_DEADLINE = datetime.fromisoformat("2026-11-21T11:00:00Z")
 AFTER_THE_RUN = GW11_DEADLINE + timedelta(minutes=30)
@@ -113,6 +114,7 @@ def script_gw11(bot: BotHarness, yours: FplResponse | None = None) -> None:
 
 async def after_the_gw11_run(bot: BotHarness, yours: FplResponse | None = None) -> Chat:
     script_gw11(bot, yours)
+    await predicted(bot, 12, 13)  # next after the GW11 deadline, and after GW12's
     alice = await member_with_goal(bot, user_id=2001, team_id=1001)
     await bot.start_scheduling(price_history=False)
     await bot.advance(SETTLE)
@@ -122,7 +124,7 @@ async def after_the_gw11_run(bot: BotHarness, yours: FplResponse | None = None) 
 
 EXPLAINED = (
     "Edge = points per GW you gain (+) or give up (−) against the average top 10k manager, "
-    "weighted by average points over the last 4 Gameweeks."
+    "weighted by xP (Baseline)."
 )
 
 
@@ -208,6 +210,7 @@ async def test_with_nothing_beyond_the_noise_you_look_like_the_template(
     for entry in (*SAMPLED, *DEEPER_SAMPLED, 1001):  # the whole sample fields Alice's Squad
         elite_bot.fpl.respond(f"entry/{entry}/event/11/picks/", your_gw10_squad(gameweek=11))
     script_overall_league(elite_bot)
+    await predicted(elite_bot, 12)
     alice = await member_with_goal(elite_bot, user_id=2001, team_id=1001)
     await elite_bot.start_scheduling(price_history=False)
     await advance_to(elite_bot, AFTER_THE_RUN)
@@ -271,6 +274,7 @@ async def test_a_failed_cohort_read_keeps_the_members_picks_and_a_restart_sample
 ) -> None:
     script_gw11(elite_bot)
     elite_bot.fpl.respond("leagues-classic/314/standings/", FplResponse(404, b"{}"))
+    await predicted(elite_bot, 12)
     alice = await member_with_goal(elite_bot, user_id=2001, team_id=1001)
     await elite_bot.start_scheduling(price_history=False)
     await advance_to(elite_bot, AFTER_THE_RUN)

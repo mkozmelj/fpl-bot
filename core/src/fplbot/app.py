@@ -17,12 +17,25 @@ from telegram.request import BaseRequest
 from fplbot.clock import UK_ZONE, Clock, SystemClock
 from fplbot.config import Config
 from fplbot.delivery import telegram, texts
+from fplbot.delivery.accuracy import Accuracy
+from fplbot.delivery.advice_basis import AdviceBasisReader
+from fplbot.delivery.bench import Bench
+from fplbot.delivery.captain import Captain
 from fplbot.delivery.conversation import Conversation
 from fplbot.delivery.elite import EliteGaps
+from fplbot.delivery.mini_league import MiniLeagueReader
+from fplbot.delivery.notes import Notes
 from fplbot.delivery.owner_alerts import OwnerAlerts
 from fplbot.delivery.owner_chat import TelegramOwnerChat
+from fplbot.delivery.reply_queue import ReplyQueue
 from fplbot.delivery.rivals import RivalGaps
 from fplbot.delivery.status import OwnerStatus
+from fplbot.delivery.why import Why
+from fplbot.delivery.xp import XpReader
+from fplbot.explain.api import ClaudeApi
+from fplbot.explain.claude import CALL_TIMEOUT_SECONDS, Claude
+from fplbot.explain.live import AnthropicClaudeApi
+from fplbot.jobs.accuracy_bar import AccuracyBar
 from fplbot.jobs.backfill import JOB_NAME as BACKFILL_JOB
 from fplbot.jobs.backfill import backfill_member
 from fplbot.jobs.elite import ELITE_DESIGN, EliteDesign, EliteSampler
@@ -35,20 +48,36 @@ from fplbot.jobs.member_backup import (
     MEMBER_BACKUP_JOB,
     MemberBackup,
 )
+from fplbot.jobs.member_xp import NoteOverlay
+from fplbot.jobs.odds import OddsJob
 from fplbot.jobs.post_deadline import REFERENCE_JOB, PostDeadline
 from fplbot.jobs.price_alert import PriceAlerts
 from fplbot.jobs.price_archive import PriceArchive
+from fplbot.jobs.priors import Priors
+from fplbot.jobs.rival_history import RivalHistory
 from fplbot.jobs.rival_picks import RivalPicks
 from fplbot.jobs.runner import JobRunner
 from fplbot.jobs.scheduler import Scheduler, daily
+from fplbot.jobs.scout import SCOUT_JOB, LeftoverScout, Scout, ShadowScoring
 from fplbot.jobs.storage_check import (
     STORAGE_CHECK_AT,
     STORAGE_CHECK_JOB,
     StorageCheck,
 )
-from fplbot.sources.fake import DEFAULT_FIXTURES_DIR, FakeFplTransport
+from fplbot.jobs.xp import JUST_FETCHED, XP_JOB, XpJob
+from fplbot.jobs.xp_snapshot import SnapshotBuilder
+from fplbot.prediction.settings import CLAUDE_OVERRIDES_LIVE, MODEL_IN_USE
+from fplbot.prediction.xp_table import ModelName
+from fplbot.sources.fake import (
+    DEFAULT_FIXTURES_DIR,
+    FakeFootballDataTransport,
+    FakeFplTransport,
+)
+from fplbot.sources.football_data import FOOTBALL_DATA_POLITENESS, FootballDataSource
 from fplbot.sources.fpl import FplSource, FplTransport, PoliteFplClient, Priority
-from fplbot.sources.live import HttpxFplTransport
+from fplbot.sources.live import FOOTBALL_DATA, HttpxTransport
+from fplbot.sources.polite import PoliteClient, Transport
+from fplbot.store.accuracy import AccuracyReader
 from fplbot.store.completions import CompletionStore
 from fplbot.store.db import create_engine
 from fplbot.store.elite import EliteStore
@@ -56,19 +85,26 @@ from fplbot.store.footballer_stats import FootballerStatsStore
 from fplbot.store.leagues import LeagueStore
 from fplbot.store.members import MemberStore
 from fplbot.store.migrate import schema_is_current
+from fplbot.store.notes import NoteStore
 from fplbot.store.owner_notices import OwnerNotices
 from fplbot.store.price_history import PriceHistoryStore
+from fplbot.store.priors import PriorStore
 from fplbot.store.reference import ReferenceStore
-from fplbot.store.rivals import RivalPicksStore
+from fplbot.store.rivals import RivalHistoryStore, RivalPicksStore
+from fplbot.store.scout import ScoutStore
 from fplbot.store.seasons import Seasons
 from fplbot.store.squads import SquadStore
-from fplbot.store.usage import DatabaseUsage
+from fplbot.store.team_strength import TeamStrengthStore
+from fplbot.store.usage import ClaudeUsageStore, DatabaseUsage
 from fplbot.store.watch_list import WatchListStore
+from fplbot.store.xp import XpStore
 
 log = logging.getLogger(__name__)
 
 # Jobs that keep running while a new season waits for /rollover (ticket 40): they read no FPL.
 _RUN_WHILE_NEW_SEASON_WAITS = frozenset({MEMBER_BACKUP_JOB, STORAGE_CHECK_JOB})
+# How long a shutdown waits for replies on the way: a Claude call and the sending after it.
+_REPLY_GRACE_SECONDS = CALL_TIMEOUT_SECONDS + 5
 
 
 class FplBotApp:
@@ -78,9 +114,13 @@ class FplBotApp:
         *,
         clock: Clock | None = None,
         fpl_transport: FplTransport | None = None,
+        football_data_transport: Transport | None = None,
         telegram_request: BaseRequest | None = None,
         heartbeat_pinger: Pinger | None = None,
         elite_design: EliteDesign | None = ELITE_DESIGN,
+        model_in_use: ModelName = MODEL_IN_USE,
+        claude_overrides_live: bool = CLAUDE_OVERRIDES_LIVE,
+        claude_api: ClaudeApi | None = None,
     ) -> None:
         self.clock: Clock = clock or SystemClock()
         self.started_at = self.clock.now()
@@ -90,12 +130,45 @@ class FplBotApp:
         self.engine = create_engine(config.database_url)
         self.completions = CompletionStore(self.engine)
         self.usage = DatabaseUsage(self.engine, config.database_storage_limit_mb * 1024 * 1024)
+        # The xP job's stored runs, and how advice reads them (ticket 49).
+        self.xp_store = XpStore(self.engine)
+        self.xp_reader = XpReader(self.xp_store, model_in_use)
+        # Claude, always optional: without ANTHROPIC_API_KEY nothing is ever sent (ticket 55).
+        # ``claude_api`` replaces the live adapter (tests); it too is used only with a key.
+        if config.anthropic_api_key is None:
+            claude_api = None
+        elif claude_api is None:
+            claude_api = AnthropicClaudeApi(config.anthropic_api_key)
+        self._claude_api = claude_api
+        self.claude_usage = ClaudeUsageStore(self.engine)
+        # One-time owner DMs (a full database, the month's Claude ceiling).
+        self.owner_notices = OwnerNotices(self.engine)
+
+        async def tell_ceiling(tokens: int, ceiling: int) -> None:
+            await self._send_to_owner(texts.claude_ceiling(tokens, ceiling))
+
+        self.claude = Claude(
+            claude_api,
+            usage=self.claude_usage,
+            notices=self.owner_notices,
+            tell_owner=tell_ceiling,
+            clock=self.clock,
+            monthly_token_ceiling=config.claude_monthly_token_limit,
+        )
+        # Scout overrides, their shadow and the "scout" job's counts (tickets 54, 56).
+        self.scout_store = ScoutStore(self.engine)
         self.status = OwnerStatus(
             clock=self.clock,
             started_at=self.started_at,
             version=self.version,
             completions=self.completions,
             usage=self.usage,
+            xp=self.xp_reader,
+            xp_store=self.xp_store,
+            next_xp_runs=lambda now: self.xp.next_runs(now),
+            claude=self.claude,
+            claude_usage=self.claude_usage,
+            scout=self.scout_store,
         )
         self.members = MemberStore(self.engine)
 
@@ -104,9 +177,11 @@ class FplBotApp:
 
         # The current season, and a new one waiting for the owner's /rollover (ticket 40).
         self.seasons = Seasons(self.engine, self.clock, new_season_seen)
-        self._live_fpl: HttpxFplTransport | None = None
+        self._live_transports: list[HttpxTransport] = []
         if fpl_transport is None:
             fpl_transport = self._fpl_transport_for(config)
+        if football_data_transport is None:
+            football_data_transport = self._football_data_transport_for(config)
         # Every FPL request in the process goes through this one client (one rate limit).
         self.fpl = FplSource(PoliteFplClient(fpl_transport, self.clock))
         # Every bootstrap-static passes the season guard: no new-season data under an old key.
@@ -120,8 +195,26 @@ class FplBotApp:
         # Rival picks and per-Gameweek Footballer stats, for the Rival gap (ticket 33).
         self.rival_picks = RivalPicks(RivalPicksStore(self.engine))
         self.footballer_stats_store = FootballerStatsStore(self.engine)
+        # Rivals' weekly points, for the Mini-league captain (ticket 52).
+        self.rival_history_store = RivalHistoryStore(self.engine)
+        self.rival_history = RivalHistory(
+            members=self.members,
+            leagues=self.leagues,
+            reference=self.reference,
+            store=self.rival_history_store,
+        )
         # Elite ownership aggregates, for the Elite gap (ticket 34).
         self.elite_store = EliteStore(self.engine)
+        # Team ratings and per-fixture expected goals, for the xP model (ticket 46).
+        self.team_strength = TeamStrengthStore(self.engine)
+
+        # What the owner's reports on the bot's own predictions score (ticket 58).
+        self.accuracy_reader = AccuracyReader(xp=self.xp_store, stats=self.footballer_stats_store)
+
+        # What captain and bench advice stand on (tickets 51-53).
+        self.advice_basis = AdviceBasisReader(
+            clock=self.clock, reference=self.reference, squads=self.squads, xp=self.xp_reader
+        )
 
         def on_team_linked(member_number: int, team_id: int) -> None:
             job = backfill_member(
@@ -133,6 +226,38 @@ class FplBotApp:
             )
             self.jobs.start(BACKFILL_JOB, job, Priority.ROUTINE)
 
+        elite_gaps = EliteGaps(
+            clock=self.clock,
+            reference=self.reference,
+            squads=self.squads,
+            elite=self.elite_store,
+            xp=self.xp_reader,
+        )
+        captain = Captain(
+            basis=self.advice_basis,
+            squads=self.squads,
+            elite=self.elite_store,
+            mini_league=MiniLeagueReader(
+                reference=self.reference,
+                leagues=self.leagues,
+                picks=RivalPicksStore(self.engine),
+                history=self.rival_history_store,
+            ),
+        )
+        bench = Bench(basis=self.advice_basis)
+        # Members' own team news (ticket 57); ``NoteOverlay`` below applies it to their advice.
+        self.note_store = NoteStore(self.engine)
+        notes = Notes(
+            clock=self.clock,
+            claude=self.claude,
+            store=self.note_store,
+            fpl=self.fpl.with_priority(Priority.INTERACTIVE),
+            reference=self.reference,
+            live=claude_overrides_live,
+        )
+
+        # Replies that wait for Claude are worked out beside the update queue.
+        self.replies = ReplyQueue()
         builder = Application.builder().token(config.telegram_bot_token)
         if telegram_request is not None:
             builder = builder.request(telegram_request).get_updates_request(telegram_request)
@@ -154,17 +279,31 @@ class FplBotApp:
                     squads=self.squads,
                     leagues=self.leagues,
                     rivals=RivalPicksStore(self.engine),
-                    stats=self.footballer_stats_store,
+                    xp=self.xp_reader,
                 ),
-                elite_gaps=EliteGaps(
+                elite_gaps=elite_gaps,
+                captain=captain,
+                bench=bench,
+                why=Why(
                     clock=self.clock,
+                    captain=captain,
+                    bench=bench,
+                    elite_gaps=elite_gaps,
+                    claude=self.claude,
+                    usage=self.claude_usage,
                     reference=self.reference,
-                    squads=self.squads,
-                    elite=self.elite_store,
-                    stats=self.footballer_stats_store,
                 ),
+                notes=notes,
                 on_team_linked=on_team_linked,
-                price_history=self.price_history,
+                accuracy=Accuracy(
+                    clock=self.clock,
+                    price_history=self.price_history,
+                    reader=self.accuracy_reader,
+                    reference=self.reference,
+                    elite=self.elite_store,
+                    scout=self.scout_store,
+                    claude_overrides_live=claude_overrides_live,
+                ),
                 on_settings_changed=lambda: self.scheduler.rebuild(),
                 on_goal_changed=lambda: self.followed_leagues.recompute_soon(),
                 owner_status=self.status.report,
@@ -174,6 +313,7 @@ class FplBotApp:
                 ),
                 on_rolled_over=self._season_started,
             ),
+            self.replies,
         )
 
         owner_id = config.owner_telegram_id
@@ -183,7 +323,8 @@ class FplBotApp:
 
         self._send_to_owner = send_to_owner
 
-        self.owner_alerts = OwnerAlerts(send_to_owner, self.clock)
+        # A failed xP run is told at once: it only runs a few times a day.
+        self.owner_alerts = OwnerAlerts(send_to_owner, self.clock, told_at_once={XP_JOB})
         # While a new season waits for /rollover, only jobs that read no FPL data run.
         self.jobs = JobRunner(
             self.fpl,
@@ -252,6 +393,7 @@ class FplBotApp:
             leagues=self.leagues,
             jobs=self.jobs,
             rival_picks=self.rival_picks,
+            rival_history=self.rival_history,
         )
         # Per-Gameweek Footballer stats: the gw-final job reads each Gameweek's, and a launch
         # backfill reads every earlier finished one (ticket 33).
@@ -262,6 +404,13 @@ class FplBotApp:
             completions=self.completions,
         )
         self.scheduler.add(self.footballer_stats.plan)
+        # Prior-season totals for the xP model: once a season, at the lowest priority (ticket
+        # 45).
+        self.priors_store = PriorStore(self.engine)
+        self.priors = Priors(
+            clock=self.clock, store=self.priors_store, completions=self.completions
+        )
+        self.scheduler.add(self.priors.plan)
         self.gameweek_final = GameweekFinal(
             clock=self.clock,
             members=self.members,
@@ -273,14 +422,83 @@ class FplBotApp:
         )
         self.scheduler.add(self.gameweek_final.plan)
         self.scheduler.add(self.price_alerts.plan)
+        # football-data.co.uk at 06:00 UK, then team strength (ticket 46). Its own client: a
+        # different host, so its own rate limit.
+        self.odds = OddsJob(
+            clock=self.clock,
+            football_data=FootballDataSource(
+                PoliteClient(football_data_transport, self.clock, FOOTBALL_DATA_POLITENESS)
+            ),
+            reference=self.reference,
+            stats=self.footballer_stats_store,
+            team_strength=self.team_strength,
+            completions=self.completions,
+        )
+        self.scheduler.add(self.odds.plan)
+        # The xP job: after gw_final, each morning after the odds fetch, and at deadline -90.
+        self.snapshots = SnapshotBuilder(
+            reference=self.reference,
+            stats=self.footballer_stats_store,
+            priors=self.priors_store,
+            team_strength=self.team_strength,
+        )
+        # Scout overrides applied by every xP run, and the shadow comparison (ticket 54).
+        self.scout = Scout(self.scout_store, claude_live=claude_overrides_live)
+        # Advice reads a Member's notes on top of the shared run (ticket 57).
+        self.xp_reader.member_overlay = NoteOverlay(
+            notes=self.note_store,
+            scout=self.scout,
+            snapshots=self.snapshots,
+            fpl=self.fpl.with_priority(Priority.INTERACTIVE),
+        )
+        # Claude's reading of the news the regex can't, inside each deadline run (ticket 56).
+        self.leftover_scout = LeftoverScout(
+            clock=self.clock,
+            claude=self.claude,
+            scout=self.scout,
+            store=self.scout_store,
+            snapshots=self.snapshots,
+            reference=self.reference,
+            news=self.price_history,
+            completions=self.completions,
+        )
+
+        async def run_scout(gameweek: int) -> bool:
+            job = self.leftover_scout.job(gameweek, max_age=JUST_FETCHED)
+            return await self.jobs.run(SCOUT_JOB, job, Priority.ROUTINE)
+
+        self.xp = XpJob(
+            clock=self.clock,
+            snapshots=self.snapshots,
+            store=self.xp_store,
+            reference=self.reference,
+            completions=self.completions,
+            odds=self.odds,
+            scout=self.scout,
+            run_scout=run_scout,
+            model_in_use=model_in_use,
+        )
+        self.scheduler.add(self.xp.plan)
+        self.scheduler.add(
+            ShadowScoring(
+                clock=self.clock, store=self.scout_store, completions=self.completions
+            ).plan
+        )
+        # One owner DM when the Core model starts or stops beating ep_next live (ticket 58).
+        self.accuracy_bar = AccuracyBar(
+            clock=self.clock,
+            reader=self.accuracy_reader,
+            completions=self.completions,
+            send=send_to_owner,
+            model_in_use=model_in_use,
+        )
+        self.scheduler.add(self.accuracy_bar.plan)
         self.scheduler.add(self.price_archive.plan)
         self.scheduler.add(
             daily(MEMBER_BACKUP_JOB, self.member_backup.run, MEMBER_BACKUP_AT, UK_ZONE)
         )
         # Daily Neon storage cost guard (ticket 38): one owner DM past 70%.
-        self.storage_check = StorageCheck(
-            self.usage, OwnerNotices(self.engine), send_to_owner, self.clock
-        )
+        self.storage_check = StorageCheck(self.usage, self.owner_notices, send_to_owner, self.clock)
         self.scheduler.add(
             daily(STORAGE_CHECK_JOB, self.storage_check.run, STORAGE_CHECK_AT, UK_ZONE)
         )
@@ -304,8 +522,14 @@ class FplBotApp:
     def _fpl_transport_for(self, config: Config) -> FplTransport:
         if config.fpl_source == "fake":
             return FakeFplTransport(config.fpl_fixtures_dir or DEFAULT_FIXTURES_DIR, self.clock)
-        self._live_fpl = HttpxFplTransport()
-        return self._live_fpl
+        self._live_transports.append(live := HttpxTransport())
+        return live
+
+    def _football_data_transport_for(self, config: Config) -> Transport:
+        if config.fpl_source == "fake":  # recorded sources only, for both
+            return FakeFootballDataTransport(clock=self.clock)
+        self._live_transports.append(live := HttpxTransport(FOOTBALL_DATA))
+        return live
 
     async def __aenter__(self) -> Self:
         await self.telegram.initialize()
@@ -332,15 +556,20 @@ class FplBotApp:
             await updater.stop()
         if self.telegram.running:
             await self.telegram.stop()
+        await self.replies.close(_REPLY_GRACE_SECONDS)
         await self.telegram.shutdown()
+        if self._claude_api is not None:
+            await self._claude_api.aclose()
         await self.engine.dispose()
-        if self._live_fpl is not None:
-            await self._live_fpl.aclose()
+        for live in self._live_transports:
+            await live.aclose()
         if self._http_pinger is not None:
             await self._http_pinger.aclose()
 
     async def feed(self, update_data: dict[str, Any]) -> None:
-        """Process one Telegram update (Bot API JSON) to completion."""
+        """Process one Telegram update (Bot API JSON) as the update queue does: done when the
+        next one may be taken. A reply that waits for Claude may still be on the way
+        (``replies``)."""
         update = Update.de_json(update_data, self.telegram.bot)
         await self.telegram.process_update(update)
 

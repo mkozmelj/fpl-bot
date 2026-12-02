@@ -205,7 +205,8 @@ async def test_the_news_log_gains_a_row_only_when_news_or_status_changes(
     [change] = later[16:]  # six more reads from 19:00 to 23:45, one change
     assert first_time(change) == "Thu 19:00"
     assert ", 208, " in change
-    assert change.endswith("'d', 'Hamstring injury - 75% chance of playing')")
+    # Then the chances of playing (ticket 45): this bootstrap gives none.
+    assert change.endswith("'d', 'Hamstring injury - 75% chance of playing', None, None)")
 
 
 async def test_accuracy_shows_hit_rates_per_code_for_tonight_and_tomorrow(
@@ -233,7 +234,7 @@ async def test_accuracy_shows_hit_rates_per_code_for_tonight_and_tomorrow(
     )
     await advance_to(bot, uk(date(2026, 11, 21), 9))
 
-    await bot.owner.send("/accuracy")
+    await bot.owner.send("/accuracy price")
 
     # Friday's "tomorrow" codes wait for Saturday night's archive.
     assert bot.owner.last_reply == (
@@ -261,7 +262,7 @@ async def test_accuracy_shows_hit_rates_per_code_for_tonight_and_tomorrow(
 async def test_accuracy_before_any_archived_night_says_nothing_is_scored(
     bot: BotHarness,
 ) -> None:
-    await bot.owner.send("/accuracy")
+    await bot.owner.send("/accuracy price")
 
     assert bot.owner.last_reply == (
         "Price predictor accuracy: nothing scored yet. A night's codes are scored once its "
@@ -274,8 +275,8 @@ async def test_accuracy_from_a_member_or_a_stranger_gets_no_reply(bot: BotHarnes
     stranger = bot.private_chat(4242)
     before = len(alice.replies)
 
-    await alice.send("/accuracy")
-    await stranger.send("/accuracy")
+    await alice.send("/accuracy price")
+    await stranger.send("/accuracy price")
 
     assert len(alice.replies) == before
     assert stranger.replies == []
@@ -315,10 +316,10 @@ async def test_the_floor_flag_needs_20_predictions_in_14_nights_below_the_floor(
 
     await run_night_directly(bot, THURSDAY)
     await advance_to(bot, uk(FRIDAY, 9))
-    await bot.owner.send("/accuracy")
+    await bot.owner.send("/accuracy price")
     flagged = bot.owner.last_reply
     await advance_to(bot, uk(FRIDAY + timedelta(days=14), 9))  # Thursday leaves the window
-    await bot.owner.send("/accuracy")
+    await bot.owner.send("/accuracy price")
     two_weeks_later = bot.owner.last_reply
 
     assert flagged.endswith(
@@ -345,6 +346,6 @@ async def test_the_floor_flag_covers_tomorrow_nights_codes_too(bot: BotHarness) 
 
     await run_night_directly(bot, THURSDAY)
     await run_night_directly(bot, FRIDAY)
-    await bot.owner.send("/accuracy")
+    await bot.owner.send("/accuracy price")
 
     assert "Below floor: tomorrow night's -5 at 16/20 80% (floor 85%)." in bot.owner.last_reply

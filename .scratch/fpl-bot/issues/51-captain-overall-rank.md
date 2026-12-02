@@ -12,7 +12,7 @@
 
 **Blocked by:** 49: xP job, storage and `/status`
 
-**Status:** open
+**Status:** resolved
 
 - [ ] A clear captain shows the top 3 with xP and an Evidence tag.
 - [ ] A tie is broken by Elite captain share and says so; with stale or missing Elite figures, xP wins and the message says so.
@@ -20,3 +20,7 @@
 - [ ] A Free Hit at the last deadline makes the advice use the reverted Squad.
 - [ ] The hidden-picks caveat and the model-in-use label appear.
 - [ ] Nothing is sent unless the Member asks.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 0755942; review fix-ups in fa74173). Tests live in `core/tests/`.

@@ -7,6 +7,7 @@ license = "Apache-2.0"
 requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.14",
+    "anthropic>=1,<2",
     "httpx>=0.28,<1",
     "psycopg[binary]>=3.2",
     "pyrage>=1.4.0",
@@ -41,7 +42,11 @@ ignore = []
 # /rivals (both from the Gap prototype).
 allowed-confusables = ["–", "−"]
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+anthropic = { msg = "only fplbot/explain/live.py imports the Anthropic SDK" }
+
 [tool.ruff.lint.per-file-ignores]
+"src/fplbot/explain/live.py" = ["TID251"]
 "tests/**" = ["S101", "S105", "S106"]
 
 [tool.pyright]

@@ -1,9 +1,11 @@
 """The Member backup's export (ticket 23, ticket 39): the small, irreplaceable tables as SQL.
 
 Only the Member and config tables are exported: ``members`` (with each Member's Goal and
-settings), ``invites`` and ``watch_list``. The large tables (price snapshots, Elite aggregates)
-rely on Neon's restore window and the backfill job, so they are never in a backup. A new table
-holding Member data or settings joins ``BACKUP_TABLES`` here (parents before children).
+settings), ``invites``, ``watch_list``, and ``member_notes`` with their overlays. The large
+tables (price snapshots, Elite aggregates) rely on Neon's restore window and the backfill job,
+so they are never in a backup. A new table holding Member data or settings joins
+``BACKUP_TABLES`` here (parents before children). The one exception is ``why_calls``, the day's
+``/why`` count: nothing to restore.
 
 The export is plain ``INSERT`` statements in one transaction, for an empty database migrated to
 the schema revision named in the header (the runbook's restore drill: ``psql -f``).
@@ -21,7 +23,7 @@ from fplbot.store.schema import Base, MemberBackupMessage
 from fplbot.store.seasons import season_of
 
 # Restore order: tables referenced by foreign keys first.
-BACKUP_TABLES = ("members", "invites", "watch_list")
+BACKUP_TABLES = ("members", "invites", "watch_list", "member_notes", "member_note_overrides")
 
 
 @dataclass(frozen=True)

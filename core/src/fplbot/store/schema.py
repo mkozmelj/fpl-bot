@@ -7,6 +7,7 @@ be backward-compatible with the previous image (ADR 0003: expand, then contract)
 from datetime import date, datetime, time
 
 from sqlalchemy import (
+    REAL,
     BigInteger,
     Boolean,
     Date,
@@ -99,6 +100,8 @@ class Footballer(Base):
     club_id: Mapped[int] = mapped_column(Integer)
     position: Mapped[str] = mapped_column(String(3))  # GKP, DEF, MID or FWD
     now_cost: Mapped[int] = mapped_column(Integer)  # tenths of a million
+    # FPL's stable Footballer code: the same across seasons, unlike ``id`` (ticket 45).
+    code: Mapped[int | None] = mapped_column(Integer)
 
 
 class Gameweek(Base):
@@ -109,6 +112,8 @@ class Gameweek(Base):
     deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished: Mapped[bool] = mapped_column(Boolean)
     data_checked: Mapped[bool] = mapped_column(Boolean)
+    # FPL's most-captained Footballer, for the owner's captain report (ticket 58).
+    most_captained: Mapped[int | None] = mapped_column(Integer)
 
 
 class Fixture(Base):
@@ -154,7 +159,8 @@ class MemberGameweek(Base):
 
 class MemberPick(Base):
     """One of the 15 picks of a Member's Squad at a Gameweek's deadline. ``slot`` 1-11 is the
-    XI in formation order, 12-15 the bench in order."""
+    XI in formation order, 12-15 the bench in order. ``chip`` is the Chip played with this
+    Squad, the same on all its rows (ticket 51)."""
 
     __tablename__ = "member_picks"
 
@@ -168,6 +174,7 @@ class MemberPick(Base):
     multiplier: Mapped[int] = mapped_column(Integer)
     is_captain: Mapped[bool] = mapped_column(Boolean)
     is_vice_captain: Mapped[bool] = mapped_column(Boolean)
+    chip: Mapped[str | None] = mapped_column(String(16))
 
 
 class WatchedFootballer(Base):
@@ -208,6 +215,67 @@ class OwnerNotice(Base):
     season: Mapped[str] = mapped_column(String(7))
     notice: Mapped[str] = mapped_column(String(32), unique=True)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# --- Claude usage counters (ticket 55): counts and token totals only ---
+
+
+class ClaudeMonth(Base):
+    """Claude tokens used in one UK calendar month (``month`` is "2026-11")."""
+
+    __tablename__ = "claude_months"
+
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    input_tokens: Mapped[int] = mapped_column(BigInteger)
+    output_tokens: Mapped[int] = mapped_column(BigInteger)
+
+
+class WhyCall(Base):
+    """A Member's ``/why`` calls to Claude on one UK day, for the daily cap."""
+
+    __tablename__ = "why_calls"
+
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    calls: Mapped[int] = mapped_column(Integer)
+
+
+# --- Member notes (ticket 57): Member data, written by ``store/notes.py`` ---
+
+
+class MemberNote(Base):
+    """One ``/note`` a Member sent to Claude for a Gameweek. ``body`` is NULL when it could not
+    be read or was removed: the row still counts toward the Gameweek's limit."""
+
+    __tablename__ = "member_notes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id", ondelete="CASCADE"), index=True)
+    gameweek: Mapped[int] = mapped_column(SmallInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    body: Mapped[str | None] = mapped_column(String(500))
+
+
+class MemberNoteOverride(Base):
+    """A note's overlay: the override Claude read in it for one Footballer, applied to its
+    Member's advice only."""
+
+    __tablename__ = "member_note_overrides"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    note_id: Mapped[int] = mapped_column(
+        ForeignKey("member_notes.id", ondelete="CASCADE"), index=True
+    )
+    footballer_id: Mapped[int] = mapped_column(Integer)
+    start_probability_change: Mapped[float] = mapped_column(Float)
+    minutes_change: Mapped[float] = mapped_column(Float)
+    confidence: Mapped[str] = mapped_column(String(8))
 
 
 # --- Job completion rows (ticket 31): one per idempotent job and period ---
@@ -326,13 +394,29 @@ class RivalPick(Base):
     is_vice_captain: Mapped[bool] = mapped_column(Boolean)
 
 
+class RivalGameweek(Base):
+    """A Rival's points in one final Gameweek, from ``entry/{id}/history/`` (ticket 52): what
+    the Mini-league state measures the weekly points difference with. Kept for the nearest Rival
+    above and below each Member whose Goal is Mini-league; pruned with the leagues like the
+    Rival picks."""
+
+    __tablename__ = "rival_gameweeks"
+
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    entry_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    gameweek: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    points: Mapped[int] = mapped_column(Integer)  # net of transfer hits
+
+
 # --- Per-Gameweek Footballer stats (ticket 33): kept across seasons, not Member data ---
 
 
 class FootballerGameweekStats(Base):
     """A Footballer's totals over one finished Gameweek, from ``event/{gw}/live/`` (read once
-    when the Gameweek is final; a launch backfill reads every earlier one). The Gap's Phase 1
-    weight is the average ``total_points`` over the last 4 finished Gameweeks."""
+    when the Gameweek is final; a launch backfill reads every earlier one): what the xP model
+    learns from. The columns from ``defensive_contribution`` on (ticket 45) are NULL where FPL
+    left them out; ``defensive_contribution`` is FPL's count of CBIT/CBIRT actions, not
+    points."""
 
     __tablename__ = "footballer_gameweek_stats"
 
@@ -352,6 +436,47 @@ class FootballerGameweekStats(Base):
     expected_goals: Mapped[float | None] = mapped_column(Float)
     expected_assists: Mapped[float | None] = mapped_column(Float)
     expected_goals_conceded: Mapped[float | None] = mapped_column(Float)
+    defensive_contribution: Mapped[int | None] = mapped_column(SmallInteger)
+    yellow_cards: Mapped[int | None] = mapped_column(SmallInteger)
+    red_cards: Mapped[int | None] = mapped_column(SmallInteger)
+    own_goals: Mapped[int | None] = mapped_column(SmallInteger)
+    penalties_missed: Mapped[int | None] = mapped_column(SmallInteger)
+    penalties_saved: Mapped[int | None] = mapped_column(SmallInteger)
+
+
+class FootballerPrior(Base):
+    """A Footballer's totals over the season before ``season``, from ``element-summary/{id}``
+    ``history_past`` (ticket 45): the xP model's early-season priors. Keyed by FPL's stable
+    ``code``, since element IDs are renumbered each season. Read once a season for every
+    Footballer; ``prior_season`` (e.g. ``"2025-26"``) is NULL, with every total, for a
+    Footballer FPL has no previous-season row for (new to the Premier League), so a resumed
+    read knows he was already asked about. Totals FPL leaves out are NULL, never 0."""
+
+    __tablename__ = "footballer_priors"
+
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    code: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    prior_season: Mapped[str | None] = mapped_column(String(7))
+    total_points: Mapped[int | None] = mapped_column(SmallInteger)
+    minutes: Mapped[int | None] = mapped_column(Integer)
+    starts: Mapped[int | None] = mapped_column(SmallInteger)
+    goals_scored: Mapped[int | None] = mapped_column(SmallInteger)
+    assists: Mapped[int | None] = mapped_column(SmallInteger)
+    clean_sheets: Mapped[int | None] = mapped_column(SmallInteger)
+    goals_conceded: Mapped[int | None] = mapped_column(SmallInteger)
+    saves: Mapped[int | None] = mapped_column(SmallInteger)
+    bonus: Mapped[int | None] = mapped_column(SmallInteger)
+    bps: Mapped[int | None] = mapped_column(SmallInteger)
+    expected_goals: Mapped[float | None] = mapped_column(Float)
+    expected_assists: Mapped[float | None] = mapped_column(Float)
+    expected_goals_conceded: Mapped[float | None] = mapped_column(Float)
+    defensive_contribution: Mapped[int | None] = mapped_column(SmallInteger)
+    yellow_cards: Mapped[int | None] = mapped_column(SmallInteger)
+    red_cards: Mapped[int | None] = mapped_column(SmallInteger)
+    own_goals: Mapped[int | None] = mapped_column(SmallInteger)
+    penalties_missed: Mapped[int | None] = mapped_column(SmallInteger)
+    penalties_saved: Mapped[int | None] = mapped_column(SmallInteger)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 # --- Elite ownership (ticket 34): aggregates only, kept across seasons, not Member data ---
@@ -478,8 +603,10 @@ class PricePrediction(Base):
 
 
 class FootballerNews(Base):
-    """A change of a Footballer's FPL status flag (a/d/i/s/u/n) or news text, logged only when
-    it differs from the Footballer's previous row (the first read logs everyone once)."""
+    """A change of a Footballer's FPL status flag (a/d/i/s/u/n), news text or chance of
+    playing (ticket 45: this and next round, a percentage, NULL when FPL gives none), logged
+    only when it differs from the Footballer's previous row (the first read logs everyone
+    once)."""
 
     __tablename__ = "footballer_news"
     __table_args__ = (Index("ix_footballer_news_latest", "season", "footballer_id", "observed_at"),)
@@ -490,6 +617,189 @@ class FootballerNews(Base):
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(8))
     news: Mapped[str] = mapped_column(Text)
+    chance_of_playing_this_round: Mapped[int | None] = mapped_column(SmallInteger)
+    chance_of_playing_next_round: Mapped[int | None] = mapped_column(SmallInteger)
+
+
+# --- Team strength (ticket 46): derived from football-data.co.uk, never raw CSV rows ---
+# Written by ``store/team_strength.py``; the latest run of a season is the one in use.
+
+
+class TeamStrengthRun(Base):
+    """One daily rating run: the league's base goal rate, the global home advantage (log
+    ratio of home to away goals) and how many played matches it used."""
+
+    __tablename__ = "team_strength_runs"
+    __table_args__ = (Index("ix_team_strength_runs_season", "season", "id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    base: Mapped[float] = mapped_column(Float)
+    home_advantage: Mapped[float] = mapped_column(Float)
+    matches: Mapped[int] = mapped_column(Integer)
+
+
+class TeamRating(Base):
+    """A club's attack and defence (logs, 0 = league average, higher is stronger) in a run."""
+
+    __tablename__ = "team_ratings"
+
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("team_strength_runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    club_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    season: Mapped[str] = mapped_column(String(7))
+    attack: Mapped[float] = mapped_column(Float)
+    defence: Mapped[float] = mapped_column(Float)
+
+
+class FixtureExpectedGoals(Base):
+    """The goals each side of an FPL fixture is expected to score, in a run."""
+
+    __tablename__ = "fixture_expected_goals"
+
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("team_strength_runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    fixture_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    season: Mapped[str] = mapped_column(String(7))
+    home_expected_goals: Mapped[float] = mapped_column(Float)
+    away_expected_goals: Mapped[float] = mapped_column(Float)
+
+
+# --- Expected points (ticket 49): the xP job's runs, the bot's own predictions ---
+# Written by ``store/xp.py``, pruned there. Footballer ids are FPL element ids, so every read is
+# per ``season``. Single precision (REAL) is plenty for predictions and halves the rows.
+
+
+class XpRun(Base):
+    """One run of the xP job: both models' tables over the horizon ``gameweek`` (the next
+    deadline's) to ``last_gameweek``. ``trigger`` is "morning", "final" (after ``gw_final``) or
+    "deadline" (deadline -90 minutes). ``model_in_use`` is the model advice used when the run was
+    stored. ``is_current`` marks the season's run in use."""
+
+    __tablename__ = "xp_runs"
+    __table_args__ = (
+        Index("ix_xp_runs_season", "season", "id"),
+        Index(
+            "ix_xp_runs_current",
+            "season",
+            unique=True,
+            postgresql_where=text("is_current"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    gameweek: Mapped[int] = mapped_column(SmallInteger)
+    last_gameweek: Mapped[int] = mapped_column(SmallInteger)
+    trigger: Mapped[str] = mapped_column(String(8))
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    model_in_use: Mapped[str] = mapped_column(String(8))
+    is_current: Mapped[bool] = mapped_column(Boolean)
+
+
+class XpFootballer(Base):
+    """A Footballer in a run, with or without a fixture in the horizon: each model's decayed
+    horizon sum (for Phase 3), and, in a deadline run, FPL's ``ep_next`` for the run's
+    Gameweek (for the accuracy report)."""
+
+    __tablename__ = "xp_footballers"
+
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("xp_runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    footballer_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    season: Mapped[str] = mapped_column(String(7))
+    core_decayed: Mapped[float] = mapped_column(REAL)
+    baseline_decayed: Mapped[float] = mapped_column(REAL)
+    ep_next: Mapped[float | None] = mapped_column(REAL)
+
+
+class XpFixture(Base):
+    """A Footballer's fixture in a run (blank Gameweeks have no row). Both models share start
+    probability and xMins (one minutes model); the point components are the Core's."""
+
+    __tablename__ = "xp_fixtures"
+
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("xp_runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    footballer_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    fixture_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    season: Mapped[str] = mapped_column(String(7))
+    gameweek: Mapped[int] = mapped_column(SmallInteger)
+    start_probability: Mapped[float] = mapped_column(REAL)
+    xmins: Mapped[float] = mapped_column(REAL)
+    core_xp: Mapped[float] = mapped_column(REAL)
+    baseline_xp: Mapped[float] = mapped_column(REAL)
+    appearance: Mapped[float] = mapped_column(REAL)
+    goals: Mapped[float] = mapped_column(REAL)
+    assists: Mapped[float] = mapped_column(REAL)
+    clean_sheet: Mapped[float] = mapped_column(REAL)
+    goals_conceded: Mapped[float] = mapped_column(REAL)
+    saves: Mapped[float] = mapped_column(REAL)
+    bonus: Mapped[float] = mapped_column(REAL)
+    defensive_contribution: Mapped[float] = mapped_column(REAL)
+    cards: Mapped[float] = mapped_column(REAL)
+
+
+# --- Scout (ticket 54): team news as overrides, and the shadow comparison ---
+# Written by ``store/scout.py``; about Footballers and the bot's own predictions.
+
+
+class ScoutOverride(Base):
+    """A Footballer's override for one Gameweek from one source ("regex" or "claude"): the
+    fields of ``prediction.snapshot.Override``; NULL leaves the value alone."""
+
+    __tablename__ = "scout_overrides"
+
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    gameweek: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    footballer_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    source: Mapped[str] = mapped_column(String(8), primary_key=True)
+    availability: Mapped[float | None] = mapped_column(Float)
+    start_probability: Mapped[float | None] = mapped_column(Float)
+    minutes_if_started: Mapped[float | None] = mapped_column(Float)
+    start_probability_change: Mapped[float | None] = mapped_column(Float)
+    minutes_change: Mapped[float | None] = mapped_column(Float)
+    confidence: Mapped[str | None] = mapped_column(String(8))
+
+
+class ScoutRun(Base):
+    """What the "scout" job (ticket 56) did for a Gameweek: how many changed news lines the
+    regex could not read, how many Claude overrides came of them, and the UK day it called
+    Claude (NULL if it didn't)."""
+
+    __tablename__ = "scout_runs"
+
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    gameweek: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    leftovers: Mapped[int] = mapped_column(SmallInteger)
+    overrides: Mapped[int] = mapped_column(SmallInteger)
+    called_on: Mapped[date | None] = mapped_column(Date)
+
+
+class ScoutShadow(Base):
+    """A Footballer's Gameweek in the deadline run with no overrides, regex ones, and regex plus
+    Claude ones; the actual minutes and points are filled in once the Gameweek is final."""
+
+    __tablename__ = "scout_shadow"
+
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    gameweek: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    footballer_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    model: Mapped[str] = mapped_column(String(8))
+    xmins_none: Mapped[float] = mapped_column(REAL)
+    xmins_regex: Mapped[float] = mapped_column(REAL)
+    xmins_claude: Mapped[float] = mapped_column(REAL)
+    xp_none: Mapped[float] = mapped_column(REAL)
+    xp_regex: Mapped[float] = mapped_column(REAL)
+    xp_claude: Mapped[float] = mapped_column(REAL)
+    actual_minutes: Mapped[int | None] = mapped_column(SmallInteger)
+    actual_points: Mapped[int | None] = mapped_column(SmallInteger)
+    scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 # --- Seasons (ticket 40): the current season, and a new one waiting for /rollover ---

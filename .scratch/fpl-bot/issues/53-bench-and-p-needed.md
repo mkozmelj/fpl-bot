@@ -10,9 +10,13 @@
 
 **Blocked by:** 51: `/captain` for the Overall rank Goal
 
-**Status:** open
+**Status:** resolved
 
 - [ ] The XI is legal and has the highest total xP among legal XIs (checked against brute force in a test).
 - [ ] A doubtful starter raises the P(needed) of the sub who would replace him.
 - [ ] The uncoverable-blank warning appears when, and only when, the rule says.
 - [ ] Free Hit reversion and the hidden-picks caveat behave as in `/captain`.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 4c4c9e8; review fix-ups in fa74173). Tests live in `core/tests/`.

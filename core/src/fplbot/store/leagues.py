@@ -26,6 +26,7 @@ from fplbot.store.schema import (
     LeagueStanding,
     Member,
     MemberLeague,
+    RivalGameweek,
     RivalPick,
 )
 
@@ -180,14 +181,14 @@ class LeagueStore:
                 for o in opponents
             )
             await session.flush()
-            await _delete_orphaned_rival_picks(session)
+            await _delete_orphaned_rival_data(session)
 
     async def forget_unfollowed(self) -> None:
         """Delete every league no Member follows any more (e.g. right after a ``/leave``), and
-        the picks of Rivals no stored table or opponent holds any more."""
+        the picks and history of Rivals no stored table or opponent holds any more."""
         async with self._sessions.begin() as session:
             await _delete_unfollowed(session)
-            await _delete_orphaned_rival_picks(session)
+            await _delete_orphaned_rival_data(session)
 
     async def followed(self, member_number: int, season: str) -> list[LeagueTable]:
         """The Member's Followed leagues, in FPL's order of their Mini-leagues."""
@@ -284,21 +285,23 @@ async def _delete_unfollowed(session: AsyncSession) -> None:
     )
 
 
-async def _delete_orphaned_rival_picks(session: AsyncSession) -> None:
-    """Rival picks (ticket 33) go once no stored table row or head-to-head opponent row of
-    their season holds that team: no Member follows a league with them in it any more."""
-    await session.execute(
-        delete(RivalPick).where(
-            ~exists().where(
-                LeagueStanding.season == RivalPick.season,
-                LeagueStanding.entry_id == RivalPick.entry_id,
-            ),
-            ~exists().where(
-                H2hOpponent.season == RivalPick.season,
-                H2hOpponent.opponent_entry_id == RivalPick.entry_id,
-            ),
+async def _delete_orphaned_rival_data(session: AsyncSession) -> None:
+    """Rival picks (ticket 33) and history (ticket 52) go once no stored table row or
+    head-to-head opponent row of their season holds that team: no Member follows a league with
+    them in it any more."""
+    for rival in (RivalPick, RivalGameweek):
+        await session.execute(
+            delete(rival).where(
+                ~exists().where(
+                    LeagueStanding.season == rival.season,
+                    LeagueStanding.entry_id == rival.entry_id,
+                ),
+                ~exists().where(
+                    H2hOpponent.season == rival.season,
+                    H2hOpponent.opponent_entry_id == rival.entry_id,
+                ),
+            )
         )
-    )
 
 
 def _kind(value: str) -> LeagueKind:

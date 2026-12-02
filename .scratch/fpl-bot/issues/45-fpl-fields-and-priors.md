@@ -11,7 +11,7 @@
 
 **Blocked by:** 44: Phase 1 review leftovers
 
-**Status:** open
+**Status:** resolved
 
 - [ ] New columns are added by backward-compatible migrations; recorded fixtures carry the new fields.
 - [ ] Missing fields (older seasons, FPL omissions) are stored as NULL, never as 0.
@@ -19,3 +19,7 @@
 - [ ] Re-running the priors job does no extra requests once complete; startup catch-up resumes a partial run.
 - [ ] A news row is written when only `chance_of_playing_*` changes.
 - [ ] Nothing raw is stored; only the listed columns.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 06110bc; review fix-ups in fa74173). Tests live in `core/tests/`.

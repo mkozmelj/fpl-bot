@@ -53,6 +53,18 @@ class Deadlines:
     next: GameweekInfo | None
 
 
+@dataclass(frozen=True)
+class FixtureInfo:
+    id: int
+    gameweek: int | None  # None while unscheduled
+    kickoff: datetime | None
+    home_club_id: int
+    away_club_id: int
+    finished: bool
+    home_score: int | None
+    away_score: int | None
+
+
 class ReferenceStore:
     def __init__(self, engine: AsyncEngine, clock: Clock) -> None:
         self._sessions = async_sessionmaker(engine, expire_on_commit=False)
@@ -116,6 +128,44 @@ class ReferenceStore:
             g = await session.get(Gameweek, (season, gameweek))
         return None if g is None else GameweekInfo(g.id, g.deadline, g.finished, g.data_checked)
 
+    async def most_captained(self, season: str) -> dict[int, int]:
+        """``{Gameweek: Footballer id}``: FPL's most-captained Footballer, where it gave one."""
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(Gameweek.id, Gameweek.most_captained).where(
+                    Gameweek.season == season, Gameweek.most_captained.is_not(None)
+                )
+            )
+            return {gameweek: pick for gameweek, pick in rows.tuples() if pick is not None}
+
+    async def club_names(self, season: str) -> dict[int, str]:
+        """``{club id: FPL name}`` of ``season``'s clubs; empty before the first refresh."""
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(Club.id, Club.name).where(Club.season == season).order_by(Club.id)
+            )
+            return dict(rows.tuples().all())
+
+    async def fixtures(self, season: str) -> list[FixtureInfo]:
+        """Every stored fixture of ``season`` (played, scheduled and unscheduled), by id."""
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(Fixture).where(Fixture.season == season).order_by(Fixture.id)
+            )
+            return [
+                FixtureInfo(
+                    f.id,
+                    f.gameweek,
+                    f.kickoff,
+                    f.home_club_id,
+                    f.away_club_id,
+                    f.finished,
+                    f.home_score,
+                    f.away_score,
+                )
+                for f in rows
+            ]
+
     async def footballer_names(self, season: str, ids: Iterable[int]) -> dict[int, str]:
         """The FPL short name (``web_name``) of each of ``ids`` that is stored."""
         wanted = list(ids)
@@ -126,6 +176,14 @@ class ReferenceStore:
                 )
             )
             return dict(rows.tuples().all())
+
+    async def all_footballer_names(self, season: str) -> list[str]:
+        """The FPL short name of every stored Footballer."""
+        async with self._sessions() as session:
+            names = await session.scalars(
+                select(Footballer.web_name).where(Footballer.season == season)
+            )
+            return list(names)
 
     async def first_kickoff(self, season: str, gameweek: int) -> datetime | None:
         """The earliest stored kickoff of ``gameweek``'s fixtures, or None if none is stored."""

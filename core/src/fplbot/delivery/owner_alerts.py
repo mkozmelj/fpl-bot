@@ -1,6 +1,7 @@
 """Owner incident DMs (ticket 23): one DM per job and failure type, deduplicated.
 
-- A failure DMs the owner when it is urgent (a 403) or the job's second failure in a row.
+- A failure DMs the owner when it is urgent (a 403), the job's second failure in a row, or
+  the first failure of a job named in ``told_at_once``.
 - While the same incident persists, at most one reminder every 6 hours (checked on each failure).
 - The job's next success sends one "recovered" DM per incident that was reported.
 
@@ -9,7 +10,7 @@ State is in memory: a restart forgets open incidents (a persisting one is report
 """
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -31,9 +32,10 @@ class _Incident:
 
 
 class OwnerAlerts:
-    def __init__(self, send: SendToOwner, clock: Clock) -> None:
+    def __init__(self, send: SendToOwner, clock: Clock, told_at_once: Collection[str] = ()) -> None:
         self._send = send
         self._clock = clock
+        self._told_at_once = frozenset(told_at_once)
         # Per job: failures in a row, and when the first of them happened.
         self._failing: dict[str, tuple[int, datetime]] = {}
         self._incidents: dict[tuple[str, str], _Incident] = {}
@@ -50,7 +52,7 @@ class OwnerAlerts:
                 incident.last_told = now
                 await self._tell(code, job, texts.owner_reminder(code, job, incident.since))
             return
-        if urgent or in_a_row >= FAILURES_BEFORE_ALERT:
+        if urgent or job in self._told_at_once or in_a_row >= FAILURES_BEFORE_ALERT:
             self._incidents[job, code] = _Incident(since=failing_since, last_told=now)
             await self._tell(code, job, texts.owner_alert(code, job))
 

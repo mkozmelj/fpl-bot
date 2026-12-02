@@ -34,6 +34,7 @@ class Squad:
     gameweek: int
     xi: tuple[SquadPick, ...]
     bench: tuple[SquadPick, ...]  # in bench order
+    chip: str | None = None  # FPL's name for the Chip played with it, e.g. "freehit"
 
 
 class SquadStore:
@@ -97,6 +98,7 @@ class SquadStore:
                         multiplier=pick.multiplier,
                         is_captain=pick.is_captain,
                         is_vice_captain=pick.is_vice_captain,
+                        chip=picks.active_chip,
                     )
                     for pick in picks.picks
                 )
@@ -136,6 +138,15 @@ class SquadStore:
                 )
                 .order_by(MemberPick.slot)
             )
+            found = rows.tuples().all()
+            # History names the Chip too (also for picks stored before the column existed).
+            history_chip = await session.scalar(
+                select(MemberGameweek.chip).where(
+                    MemberGameweek.member_id == member_number,
+                    MemberGameweek.season == season,
+                    MemberGameweek.gameweek == gameweek,
+                )
+            )
             picks = [
                 SquadPick(
                     footballer_id=pick.footballer_id,
@@ -144,8 +155,23 @@ class SquadStore:
                     is_captain=pick.is_captain,
                     is_vice_captain=pick.is_vice_captain,
                 )
-                for pick, name, position in rows.tuples()
+                for pick, name, position in found
             ]
+        chip = next((pick.chip for pick, _, _ in found if pick.chip), history_chip)
         if not picks:
             return None
-        return Squad(gameweek, tuple(picks[:XI_SIZE]), tuple(picks[XI_SIZE:]))
+        return Squad(gameweek, tuple(picks[:XI_SIZE]), tuple(picks[XI_SIZE:]), chip)
+
+    async def overall_rank(self, member_number: int, season: str) -> int | None:
+        """The Member's overall rank after the latest Gameweek of their stored history."""
+        async with self._sessions() as session:
+            return await session.scalar(
+                select(MemberGameweek.overall_rank)
+                .where(
+                    MemberGameweek.member_id == member_number,
+                    MemberGameweek.season == season,
+                    MemberGameweek.overall_rank.is_not(None),
+                )
+                .order_by(MemberGameweek.gameweek.desc())
+                .limit(1)
+            )

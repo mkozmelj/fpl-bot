@@ -3,7 +3,8 @@ nightly Price-change archive and the news log keep. Plain data out; raw response
 
 - ``price_snapshot(bootstrap)``: each Footballer's price-change state (price, progress percent,
   hourly rate, the three likelihood codes, lock flags). Fields FPL leaves out are ``None``.
-- ``news_states(bootstrap)``: each Footballer's status flag and news text.
+- ``news_states(bootstrap)``: each Footballer's status flag, news text and chance of playing
+  this and next round (ticket 45; ``None`` when FPL gives none).
 - ``price_changes(data)``: the rows of ``stats/price-changes/`` (a rolling window of about six
   weeks, so it is archived every night). Its top-level shape is unverified: a list of rows, or
   an object holding that list, are both read.
@@ -39,6 +40,9 @@ class FplNews:
     footballer_id: int
     status: str  # FPL's flag: a, d, i, s, u or n
     news: str
+    # FPL's percentages (0-100); None when FPL gives none.
+    chance_of_playing_this_round: int | None = None
+    chance_of_playing_next_round: int | None = None
 
 
 @dataclass(frozen=True)
@@ -70,6 +74,12 @@ def news_states(bootstrap: dict[str, Any]) -> list[FplNews]:
                 footballer_id=int(element["id"]),
                 status=str(element.get("status") or "a"),
                 news=str(element.get("news") or ""),
+                chance_of_playing_this_round=_optional_int(
+                    element.get("chance_of_playing_this_round")
+                ),
+                chance_of_playing_next_round=_optional_int(
+                    element.get("chance_of_playing_next_round")
+                ),
             )
             for element in _elements(bootstrap)
         ]
