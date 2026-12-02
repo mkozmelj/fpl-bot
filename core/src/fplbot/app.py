@@ -18,7 +18,6 @@ from fplbot.clock import UK_ZONE, Clock, SystemClock
 from fplbot.config import Config
 from fplbot.delivery import telegram, texts
 from fplbot.delivery.accuracy import Accuracy
-from fplbot.delivery.accuracy_data import AccuracyReader
 from fplbot.delivery.advice_basis import AdviceBasisReader
 from fplbot.delivery.bench import Bench
 from fplbot.delivery.captain import Captain
@@ -78,6 +77,7 @@ from fplbot.sources.football_data import FOOTBALL_DATA_POLITENESS, FootballDataS
 from fplbot.sources.fpl import FplSource, FplTransport, PoliteFplClient, Priority
 from fplbot.sources.live import FOOTBALL_DATA, HttpxTransport
 from fplbot.sources.polite import PoliteClient, Transport
+from fplbot.store.accuracy import AccuracyReader
 from fplbot.store.completions import CompletionStore
 from fplbot.store.db import create_engine
 from fplbot.store.elite import EliteStore

@@ -17,7 +17,6 @@ from typing import Any
 
 from fplbot.explain.api import JsonSchema
 from fplbot.explain.claude import MAX_TOKENS, Claude
-from fplbot.prediction.snapshot import Override
 
 log = logging.getLogger(__name__)
 
@@ -67,9 +66,11 @@ ANSWER = (
 
 @dataclass(frozen=True)
 class Suggestion:
-    """One Footballer's override as Claude gave it, for no particular Gameweek."""
+    """One Footballer's changes as Claude gave them, for no particular Gameweek."""
 
-    override: Override
+    footballer_id: int
+    start_probability_change: float  # -1 to 1
+    minutes_change: float  # in minutes if started
     confidence: str  # "low", "medium" or "high"
 
 
@@ -104,12 +105,10 @@ def _read(reply: Any, footballers: Collection[int]) -> list[Suggestion] | None:
         return None
     return [
         Suggestion(
-            Override(
-                entry["footballer_id"],
-                start_probability_change=float(entry["start_probability_change"]),
-                minutes_change=float(entry["minutes_change"]),
-            ),
-            entry["confidence"],
+            entry["footballer_id"],
+            start_probability_change=float(entry["start_probability_change"]),
+            minutes_change=float(entry["minutes_change"]),
+            confidence=entry["confidence"],
         )
         for entry in entries
     ]

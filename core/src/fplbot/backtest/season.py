@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from fplbot.backtest.files import football_data_path, previous_season, vaastav_path
+from fplbot.backtest.files import football_data_path, vaastav_path
 from fplbot.prediction.scoring import Position
 from fplbot.prediction.snapshot import FixtureIn, FootballerIn, GameweekStatsIn, PriorIn
 from fplbot.sources.football_data import (
@@ -37,6 +37,7 @@ from fplbot.sources.football_data import (
     club_id_of,
     matches_in,
 )
+from fplbot.store.seasons import previous_season
 
 DEADLINE_BEFORE_KICKOFF = timedelta(minutes=90)  # FPL's deadline before a Gameweek's first match
 MATCH_OVER_AFTER = timedelta(hours=2, minutes=30)  # a result is public this long after kickoff

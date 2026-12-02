@@ -9,8 +9,9 @@ Advice for a Member reads ``for_member`` or ``in_gameweek``: the same run, with 
 the Member's ``/note`` overlay changes replaced in the advised Gameweek (ticket 57).
 """
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields, replace
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from fplbot.prediction.settings import DEFAULT_SETTINGS, MODEL_IN_USE
 from fplbot.prediction.xp_table import (
@@ -20,9 +21,44 @@ from fplbot.prediction.xp_table import (
     XpTable,
     assemble,
 )
-from fplbot.store.xp import XpFixtureRow, XpRunInfo, XpStore
+from fplbot.store.xp import XpFixtureRow, XpFootballerRow, XpRunInfo, XpStore
 
 _COMPONENTS = tuple(f.name for f in fields(PointComponents))
+
+
+class _Columns(NamedTuple):
+    """Where a stored run keeps one model's figures."""
+
+    xp: Callable[[XpFixtureRow], float]
+    decayed: Callable[[XpFootballerRow], float]
+    has_components: bool
+
+
+def _core_xp(row: XpFixtureRow) -> float:
+    return row.core_xp
+
+
+def _core_decayed(row: XpFootballerRow) -> float:
+    return row.core_decayed
+
+
+def _baseline_xp(row: XpFixtureRow) -> float:
+    return row.baseline_xp
+
+
+def _baseline_decayed(row: XpFootballerRow) -> float:
+    return row.baseline_decayed
+
+
+_STORED: Mapping[ModelName, _Columns] = {
+    "core": _Columns(_core_xp, _core_decayed, has_components=True),
+    "baseline": _Columns(_baseline_xp, _baseline_decayed, has_components=False),
+}
+
+
+def stored_xp(row: XpFixtureRow, model: ModelName) -> float:
+    """``model``'s xP in a stored fixture row."""
+    return _STORED[model].xp(row)
 
 
 @dataclass(frozen=True)
@@ -119,10 +155,7 @@ class XpReader:
             rows,
             DEFAULT_SETTINGS.decay,
         )
-        decayed = {
-            f.footballer_id: f.core_decayed if model == "core" else f.baseline_decayed
-            for f in footballers
-        }
+        decayed = {f.footballer_id: _STORED[model].decayed(f) for f in footballers}
         return replace(table, decayed=decayed)
 
 
@@ -143,7 +176,7 @@ def _overlaid(shared: XpTable, own: XpTable, footballers: frozenset[int], gamewe
 def _fixture_xp(row: XpFixtureRow, model: ModelName) -> FixtureXp:
     components = (
         PointComponents(**{name: getattr(row, name) for name in _COMPONENTS})
-        if model == "core"
+        if _STORED[model].has_components
         else None
     )
     return FixtureXp(
@@ -152,6 +185,6 @@ def _fixture_xp(row: XpFixtureRow, model: ModelName) -> FixtureXp:
         fixture_id=row.fixture_id,
         start_probability=row.start_probability,
         xmins=row.xmins,
-        xp=row.core_xp if model == "core" else row.baseline_xp,
+        xp=stored_xp(row, model),
         components=components,
     )

@@ -49,12 +49,6 @@ class Prior:
 _TOTALS = tuple(name for name in Prior.__dataclass_fields__ if name != "season")
 
 
-def previous_season(season: str) -> str:
-    """``"2026-27"`` -> ``"2025-26"``."""
-    first = int(season[:4]) - 1
-    return f"{first}-{(first + 1) % 100:02d}"
-
-
 class PriorStore:
     def __init__(self, engine: AsyncEngine) -> None:
         self._sessions = async_sessionmaker(engine, expire_on_commit=False)

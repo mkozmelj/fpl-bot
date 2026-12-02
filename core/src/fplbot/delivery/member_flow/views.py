@@ -2,12 +2,11 @@
 ``/why`` and ``/note``. They are paused while a new season waits for the owner's ``/rollover``
 (``flow.py``)."""
 
-from zoneinfo import ZoneInfo
-
 from fplbot.advice.league_table import league_view
 from fplbot.advice.rivals import goal_table, opponent_gameweek
-from fplbot.clock import UK_ZONE, Clock
+from fplbot.clock import Clock
 from fplbot.delivery import texts
+from fplbot.delivery.advice_basis import local_deadline
 from fplbot.delivery.bench import Bench
 from fplbot.delivery.captain import Captain
 from fplbot.delivery.elite import EliteGaps
@@ -170,6 +169,5 @@ def _picks_hidden_note(deadlines: Deadlines, timezone: str | None) -> str | None
     """Between deadlines: which Gameweek's picks FPL still hides, and until when."""
     if deadlines.next is None or deadlines.last is None:
         return None
-    zone = ZoneInfo(timezone) if timezone else UK_ZONE
-    local = deadlines.next.deadline.astimezone(zone).strftime("%a %d %b %H:%M")
+    local = local_deadline(deadlines.next.deadline, timezone)
     return texts.picks_hidden(deadlines.next.id, local, deadlines.last.id)

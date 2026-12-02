@@ -10,6 +10,7 @@ from fplbot.backtest.evaluate import Buckets, Score, buckets, score
 from fplbot.backtest.season import Season
 from fplbot.backtest.tune import TuningRow
 from fplbot.backtest.walk import CORE, EP_NEXT, PREDICTORS, Forecast
+from fplbot.prediction.metrics import meets_bar
 
 HORIZONS = (3, 5, 8)  # Gameweeks, besides the next one
 
@@ -30,12 +31,7 @@ class SeasonResult:
     @property
     def bar_met(self) -> bool:
         """The Core model beats ``ep_next`` on both MAE and rank correlation, next Gameweek."""
-        core, ep_next = self.scores[CORE, 1], self.scores[EP_NEXT, 1]
-        if core is None or ep_next is None:
-            return False
-        if core.rank_correlation is None or ep_next.rank_correlation is None:
-            return False
-        return core.mae < ep_next.mae and core.rank_correlation > ep_next.rank_correlation
+        return meets_bar(self.scores[CORE, 1], self.scores[EP_NEXT, 1])
 
 
 def season_result(season: Season, role: str, forecasts: Sequence[Forecast]) -> SeasonResult:

@@ -105,9 +105,9 @@ class Notes:
             return texts.note_unreadable(claimed.used, NOTES_PER_GAMEWEEK)
         changes = [
             NoteChange(
-                s.override.footballer_id,
-                s.override.start_probability_change or 0.0,
-                s.override.minutes_change or 0.0,
+                s.footballer_id,
+                s.start_probability_change,
+                s.minutes_change,
                 s.confidence,
             )
             for s in suggestions

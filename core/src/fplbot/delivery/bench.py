@@ -43,8 +43,8 @@ def render(view: BenchView) -> str:
     lines = [*view.basis.header(texts.BENCH_TITLE), ""]
     lines.append(texts.bench_xi("-".join(map(str, advice.formation)), advice.xi_xp))
     for position in (GOALKEEPER, *OUTFIELD):
-        players = [(names[f.footballer_id], f.xp) for f in advice.xi if f.position == position]
-        lines.append(texts.bench_line_up(position, players))
+        footballers = [(names[f.footballer_id], f.xp) for f in advice.xi if f.position == position]
+        lines.append(texts.bench_line_up(position, footballers))
     lines += [texts.BENCH_XI_REASON, ""]
     boosted = advice.chip == Chip.BENCH_BOOST
     lines.append(texts.BENCH_BOOST_ORDER if boosted else texts.BENCH_ORDER)

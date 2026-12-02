@@ -46,10 +46,6 @@ class CaptainAdvice:
     def captain(self) -> Outlook:
         return self.options[0]
 
-    @property
-    def multiplier(self) -> int:
-        return 3 if self.chip == Chip.TRIPLE_CAPTAIN else 2
-
 
 def captain_advice(
     candidates: Sequence[Outlook],

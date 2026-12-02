@@ -1,4 +1,5 @@
-"""How well the xP forecasts did on this season's finished Gameweeks (ticket 58): pure.
+"""How well the xP forecasts did on this season's finished Gameweeks (ticket 58): pure
+(``store/accuracy.py`` reads what is scored).
 
 Scored in a Gameweek: the Footballers its deadline -90 run listed with an ``ep_next`` who played
 at least a minute, the same ones for every predictor. As in the backtest, MAE pools every
@@ -11,7 +12,8 @@ correlation.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from fplbot.prediction.metrics import spearman
+from fplbot.prediction.metrics import meets_bar, spearman
+from fplbot.store.accuracy import DeadlineForecast
 
 CORE = "core"
 BASELINE = "baseline"
@@ -43,6 +45,32 @@ class Score:
     rank_correlation: float | None
 
 
+def result(forecast: DeadlineForecast) -> GameweekResult:
+    """The Footballers scored in the forecast's Gameweek, with every predictor's figure."""
+    gameweek = forecast.gameweek
+    earlier = sorted(gw for gw in forecast.stats if gw < gameweek)[-LAST_N:]
+    scored: list[Scored] = []
+    for footballer in forecast.footballers:
+        row = forecast.stats[gameweek].get(footballer.footballer_id)
+        if footballer.ep_next is None or row is None or row.minutes == 0:
+            continue
+        fixtures = forecast.fixtures.get(footballer.footballer_id, ())
+        predicted = {
+            CORE: sum(f.core_xp for f in fixtures),
+            BASELINE: sum(f.baseline_xp for f in fixtures),
+            EP_NEXT: footballer.ep_next,
+        }
+        if earlier:  # as the backtest's: the average points, per fixture
+            recent = sum(
+                played.total_points
+                for gw in earlier
+                if (played := forecast.stats[gw].get(footballer.footballer_id)) is not None
+            )
+            predicted[LAST_5] = recent / len(earlier) * len(fixtures)
+        scored.append(Scored(footballer.footballer_id, row.total_points, predicted))
+    return GameweekResult(gameweek, tuple(scored))
+
+
 def score(gameweeks: Sequence[GameweekResult], predictor: str) -> Score:
     """``predictor`` over ``gameweeks`` (one, or the season to date)."""
     errors: list[float] = []
@@ -69,12 +97,7 @@ class Bar:
 
     @property
     def met(self) -> bool:
-        core, ep_next = self.core, self.ep_next
-        if core.mae is None or ep_next.mae is None:
-            return False
-        if core.rank_correlation is None or ep_next.rank_correlation is None:
-            return False
-        return core.mae < ep_next.mae and core.rank_correlation > ep_next.rank_correlation
+        return meets_bar(self.core, self.ep_next)
 
 
 def bar(gameweeks: Sequence[GameweekResult]) -> Bar:

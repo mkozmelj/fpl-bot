@@ -24,8 +24,8 @@ from fplbot.jobs.runner import Job, waiting_while_updating
 from fplbot.jobs.scheduler import PlannedRun
 from fplbot.sources.fpl import FplSource, Priority
 from fplbot.store.completions import CompletionStore
-from fplbot.store.priors import PriorStore, previous_season
-from fplbot.store.seasons import season_of
+from fplbot.store.priors import PriorStore
+from fplbot.store.seasons import previous_season, season_of
 
 log = logging.getLogger(__name__)
 

@@ -11,15 +11,15 @@ A DM Telegram refuses leaves no row, so the run is tried again.
 import logging
 from datetime import datetime
 
-from fplbot.advice.xp_accuracy import bar
+from fplbot.advice.xp_accuracy import bar, result
 from fplbot.clock import Clock
 from fplbot.delivery import texts
-from fplbot.delivery.accuracy_data import AccuracyReader, result
 from fplbot.delivery.owner_alerts import SendToOwner
 from fplbot.jobs.runner import Job
 from fplbot.jobs.scheduler import PlannedRun
 from fplbot.prediction.xp_table import ModelName
 from fplbot.sources.fpl import FplSource
+from fplbot.store.accuracy import AccuracyReader
 from fplbot.store.completions import CompletionStore, gameweek_period
 from fplbot.store.seasons import season_of
 

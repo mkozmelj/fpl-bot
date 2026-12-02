@@ -8,15 +8,6 @@ from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from fplbot.advice.xp_accuracy import (
-    BASELINE,
-    CORE,
-    EP_NEXT,
-    LAST_5,
-    LAST_N,
-    GameweekResult,
-    Scored,
-)
 from fplbot.sources.fpl import FplLiveFootballer
 from fplbot.store.footballer_stats import FootballerStatsStore
 from fplbot.store.xp import XpFixtureRow, XpFootballerRow, XpRunInfo, XpStore
@@ -81,29 +72,3 @@ class AccuracyReader:
             for run in await self._xp.runs(season)
             if run.trigger == "deadline" and run.gameweek in final
         }
-
-
-def result(forecast: DeadlineForecast) -> GameweekResult:
-    """The Footballers scored in the forecast's Gameweek, with every predictor's figure."""
-    gameweek = forecast.gameweek
-    earlier = sorted(gw for gw in forecast.stats if gw < gameweek)[-LAST_N:]
-    scored: list[Scored] = []
-    for footballer in forecast.footballers:
-        row = forecast.stats[gameweek].get(footballer.footballer_id)
-        if footballer.ep_next is None or row is None or row.minutes == 0:
-            continue
-        fixtures = forecast.fixtures.get(footballer.footballer_id, ())
-        predicted = {
-            CORE: sum(f.core_xp for f in fixtures),
-            BASELINE: sum(f.baseline_xp for f in fixtures),
-            EP_NEXT: footballer.ep_next,
-        }
-        if earlier:  # as the backtest's: the average points, per fixture
-            recent = sum(
-                played.total_points
-                for gw in earlier
-                if (played := forecast.stats[gw].get(footballer.footballer_id)) is not None
-            )
-            predicted[LAST_5] = recent / len(earlier) * len(fixtures)
-        scored.append(Scored(footballer.footballer_id, row.total_points, predicted))
-    return GameweekResult(gameweek, tuple(scored))

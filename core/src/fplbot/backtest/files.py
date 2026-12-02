@@ -14,7 +14,8 @@ from pathlib import Path
 
 import httpx
 
-from fplbot.sources.fpl.client import USER_AGENT
+from fplbot.sources.polite import USER_AGENT
+from fplbot.store.seasons import previous_season
 
 DEFAULT_CACHE_DIR = Path(".backtest-cache")
 VAASTAV_BASE = "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/master/data"
@@ -36,12 +37,6 @@ class MissingFiles(Exception):
 class CacheFile:
     url: str
     path: Path  # relative to the cache directory
-
-
-def previous_season(season: str) -> str:
-    """ "2024-25" -> "2023-24"."""
-    start = int(season[:4]) - 1
-    return f"{start}-{str(start + 1)[2:]}"
 
 
 def football_data_code(season: str) -> str:

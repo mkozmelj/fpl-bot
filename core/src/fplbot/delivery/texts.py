@@ -539,9 +539,9 @@ def bench_xi(formation: str, xp: float) -> str:
     return f"XI ({formation}) · {xp:.1f} xP"
 
 
-def bench_line_up(position: str, players: Sequence[tuple[str, float]]) -> str:
-    """``players``: (name, xP)."""
-    return f"{position}: {', '.join(f'{name} {xp:.1f}' for name, xp in players)}"
+def bench_line_up(position: str, footballers: Sequence[tuple[str, float]]) -> str:
+    """``footballers``: (name, xP)."""
+    return f"{position}: {', '.join(f'{name} {xp:.1f}' for name, xp in footballers)}"
 
 
 def bench_sub(place: str, name: str, xp_if_plays: float, needed: int) -> str:
