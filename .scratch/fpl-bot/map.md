@@ -139,6 +139,7 @@ Phases:
   - **Rollover:** owner-confirmed `/rollover`, with a `season` column on every table.
   - **Owner tools:** a read-only `/status` and cost guards.
 - [Spec: Phase 1, Squad, Rival and Elite gaps, and the nightly Price alert](issues/25-spec-phase-1.md): Implemented in tickets 26-42 on branch `spec-25-phase-1` (171 tests green). Deferred from the code review: splitting `member_flow.py` and `sources/fpl.py`, keying the Watch list on the Member number instead of the chat ID, and de-duplicating the workflows' tool-install steps. To check before go-live: whether FPL issues new team IDs each season (rollover keeps them), and that Railway's pre-deploy migration runs on the image service.
+- [Spec: Phase 2, Expected points, captain and bench advice, Scout overrides and `/why`](issues/43-spec-phase-2.md): Implemented in tickets 44-59 on branch `spec-43-phase-2` (379 tests green). The Core xP model did not meet the backtest bar in either season, so advice stays on the Baseline and Claude-derived overrides stay off. Open from the code review: how the Rival above and below combine into one `/gap` standing, the head-to-head handling and second bench warning that go beyond the spec, a captain chosen by tie-break or differential who `/bench` could bench, untuned settings, uncounted tokens of timed-out Claude calls, and a slower test suite (about 20 minutes). To check before go-live: nothing has run against the real Claude API; `scout_risks` is unchecked and unparsed; the 2026/27 `HxG`/`AxG` columns are unverified.
 
 ## Not yet specified
 
@@ -149,7 +150,6 @@ Phases:
 ## Open tickets
 
 - [Web dashboard: views and auth](issues/24-web-dashboard.md): grilling, on the frontier.
-- [Spec: Phase 2, Expected points, captain and bench advice, Scout overrides and `/why`](issues/43-spec-phase-2.md): accepted by the owner 2026-11-26 (including every decision marked **(new)**), cut into tickets 44-59, ready for `/implement-spec`. 44, 47 can start at once; 45 and 46 follow 44; 49 needs 45-47; 50, 51, 54 follow 49; 52 and 53 follow 51; 55 needs 50, 52, 53; 56 and 57 need 54 and 55; 58 needs 51 and 56; 48 follows 47; 59 closes it out.
 
 ## Out of scope
 

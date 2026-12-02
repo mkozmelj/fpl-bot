@@ -9,10 +9,14 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** open
+**Status:** resolved
 
 - [ ] `member_flow.py` and `sources/fpl.py` are split; no module over roughly 400 lines remains in either area.
 - [ ] Watch list rows reference the Member number; the migration moves existing rows and runs in Railway's pre-deploy step without downtime.
 - [ ] `/leave` still removes the Watch list; Price alert rises for Watch-list Footballers are unchanged.
 - [ ] Runbook and `.env.example` describe `ANTHROPIC_API_KEY` for Phase 2.
 - [ ] The existing test suite passes unchanged apart from imports; ruff and pyright are green.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in f21b182; review fix-ups in fa74173). Tests live in `core/tests/`.

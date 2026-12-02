@@ -8,9 +8,13 @@
 
 **Blocked by:** 49: xP job, storage and `/status`
 
-**Status:** open
+**Status:** resolved
 
 - [ ] `/gap`, `/gap captain` and `/rivals` use next-Gameweek xP; a Footballer with a blank Gameweek has weight 0 and never qualifies.
 - [ ] The header names the model in use.
 - [ ] All Phase 1 Gap scenarios (thresholds, partial and stale labels, no Elite data, between-deadline caveat) still pass with the new weight.
 - [ ] No code path still reads the last-4 average.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in e1be968; review fix-ups in fa74173). Tests live in `core/tests/`.

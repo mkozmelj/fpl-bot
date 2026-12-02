@@ -11,8 +11,12 @@
 
 **Blocked by:** 48: Backtest CLI; 55: Claude adapter, guardrails and `/why`; 57: `/note`: a Member's own team news
 
-**Status:** open
+**Status:** resolved
 
 - [ ] The runbook covers the key, the Console limit, the backtest and both checklists.
 - [ ] `core/README.md` lists `prediction`, `explain`, the new jobs and commands.
 - [ ] If the backtest bar is met, the switch-over PR is opened with the report; if not, the ticket records the result and advice stays on Baseline.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 3206561; review fix-ups in fa74173). Tests live in `core/tests/`. The backtest bar was not met in either season, so there is no switch-over PR and advice stays on the Baseline; the figures are in `docs/runbook-secrets.md`, "Results so far".

@@ -14,7 +14,7 @@
 
 **Blocked by:** 50: Gap weighted by xP; 52: Mini-league captain state and Rival history; 53: `/bench`: XI, bench order and P(needed)
 
-**Status:** open
+**Status:** resolved
 
 - [ ] Normal prose is appended to the template for each of captain, bench and gap.
 - [ ] Each fallback trigger (no key, error, timeout, invented number, invented Footballer, too many words, cap reached, ceiling reached) gives the plain template with no mention of why.
@@ -22,3 +22,7 @@
 - [ ] The sixth `/why` in a UK day gets the template; the count resets at UK midnight.
 - [ ] Reaching the monthly ceiling sends the owner exactly one DM.
 - [ ] `PRIVACY.md` is updated in the same PR.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 7e0edba; review fix-ups in fa74173). Tests live in `core/tests/`.

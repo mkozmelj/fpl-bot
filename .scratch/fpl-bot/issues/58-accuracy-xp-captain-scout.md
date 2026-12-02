@@ -11,10 +11,14 @@
 
 **Blocked by:** 51: `/captain` for the Overall rank Goal; 56: Claude Scout leftovers
 
-**Status:** open
+**Status:** resolved
 
 - [ ] Each view renders from fixture data after two finished Gameweeks.
 - [ ] Non-owners get no reply to any `/accuracy` form.
 - [ ] `/accuracy price` matches the Phase 1 output.
 - [ ] The scout view says plainly whether the Claude bar is met.
 - [ ] No query reads Member picks for the captain report.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in bf043c1; review fix-ups in fa74173). Tests live in `core/tests/`.

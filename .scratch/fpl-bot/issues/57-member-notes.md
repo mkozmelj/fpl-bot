@@ -11,7 +11,7 @@
 
 **Blocked by:** 54: Regex Scout overrides and the shadow comparison; 55: Claude adapter, guardrails and `/why`
 
-**Status:** open
+**Status:** resolved
 
 - [ ] Length and per-Gameweek limits are enforced with a polite reply.
 - [ ] A note expires at the next deadline.
@@ -19,3 +19,7 @@
 - [ ] The "testing only" reply appears while the setting is off; advice changes when it is on.
 - [ ] `/leave` deletes notes and overlays; the backup includes them.
 - [ ] The captured Claude prompt carries no Member identifier.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 3a509c4; review fix-ups in fa74173). Tests live in `core/tests/`.

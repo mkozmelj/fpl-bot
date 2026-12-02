@@ -10,10 +10,14 @@
 
 **Blocked by:** 44: Phase 1 review leftovers
 
-**Status:** open
+**Status:** resolved
 
 - [ ] A recorded CSV fixture drives the tests; no test touches the network.
 - [ ] Ratings are deterministic for a fixed input, and a stronger club in the fixture gets higher expected goals.
 - [ ] Missing columns (no match xG in older files) fall back to results and odds without failing.
 - [ ] Source down for 1 day: no DM; 2 days: one DM; back up: one "recovered" DM.
 - [ ] No raw CSV row is stored anywhere.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 3b6ef65; review fix-ups in fa74173). Tests live in `core/tests/`.

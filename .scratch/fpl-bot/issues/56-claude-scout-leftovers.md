@@ -10,10 +10,14 @@
 
 **Blocked by:** 54: Regex Scout overrides and the shadow comparison; 55: Claude adapter, guardrails and `/why`
 
-**Status:** open
+**Status:** resolved
 
 - [ ] No leftovers means no Claude call.
 - [ ] A reply naming a Footballer ID not in the input, or failing the schema, is dropped entirely.
 - [ ] With no API key the job completes and records zero Claude overrides.
 - [ ] Claude overrides appear in the shadow's third column and not in advice while the setting is off.
 - [ ] The job runs once per Gameweek; a rerun makes no second call.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 2c650c5; review fix-ups in fa74173). Tests live in `core/tests/`.

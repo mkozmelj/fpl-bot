@@ -13,7 +13,7 @@
 
 **Blocked by:** 45: Extra FPL fields, stable Footballer code and prior-season rates; 46: football-data.co.uk adapter and team ratings; 47: Expected-points model (pure) and the Baseline
 
-**Status:** open
+**Status:** resolved
 
 - [ ] Each trigger runs once and writes one run; a re-run of the same trigger is a no-op.
 - [ ] A restart after a missed morning run catches it up; a deadline −90 run missed past the deadline is skipped.
@@ -21,3 +21,7 @@
 - [ ] A failing model run sends one owner DM and leaves the previous run current.
 - [ ] `/status` shows the new lines.
 - [ ] Storage per season stays small enough for Neon's free tier (assert row counts in a test).
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 847e7f7; review fix-ups in fa74173). Tests live in `core/tests/`.

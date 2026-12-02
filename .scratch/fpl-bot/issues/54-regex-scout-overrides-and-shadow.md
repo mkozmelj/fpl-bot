@@ -10,9 +10,13 @@
 
 **Blocked by:** 49: xP job, storage and `/status`
 
-**Status:** open
+**Status:** resolved
 
 - [ ] A table of real recorded FPL news strings maps to the expected overrides; unknown wording is returned as a leftover.
 - [ ] A Footballer flagged suspended gets 0 xMins for the suspended Gameweeks.
 - [ ] Shadow rows are written at deadline −90 and scored after `gw_final`; a rerun doesn't duplicate them.
 - [ ] With `claude_overrides_live` off, no Claude-derived override changes any advice.
+
+## Answer
+
+Implemented on the integration branch `spec-43-phase-2` (merged in 331bac0; review fix-ups in fa74173). Tests live in `core/tests/`.

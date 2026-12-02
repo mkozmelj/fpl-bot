@@ -1,7 +1,7 @@
 # Spec: Phase 2, Expected points, captain and bench advice, Scout overrides and `/why`
 
 Type: spec
-Status: open
+Status: resolved
 Labels: ready-for-agent
 Assignee: —
 Blocked by: —
