@@ -19,7 +19,7 @@ from fplbot.store.xp import XpStore, XpTrigger
 
 log = logging.getLogger(__name__)
 
-STATUS_JOBS = ("price_archive", "picks", "elite", "gw_final")
+STATUS_JOBS = ("price_archive", "picks", "elite", "gw_final", "odds")
 MB = 1024 * 1024
 
 # The xP job's next scheduled runs after a moment: (trigger, when, Gameweek of a deadline run).
