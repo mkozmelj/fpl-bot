@@ -668,6 +668,49 @@ class XpFixture(Base):
     cards: Mapped[float] = mapped_column(REAL)
 
 
+# --- Scout (ticket 54): team news as overrides, and the shadow comparison ---
+# Written by ``store/scout.py``; about Footballers and the bot's own predictions.
+
+
+class ScoutOverride(Base):
+    """A Footballer's override for one Gameweek from one source ("regex" or "claude"): the
+    fields of ``prediction.snapshot.Override``; NULL leaves the value alone."""
+
+    __tablename__ = "scout_overrides"
+
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    gameweek: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    footballer_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    source: Mapped[str] = mapped_column(String(8), primary_key=True)
+    availability: Mapped[float | None] = mapped_column(Float)
+    start_probability: Mapped[float | None] = mapped_column(Float)
+    minutes_if_started: Mapped[float | None] = mapped_column(Float)
+    start_probability_change: Mapped[float | None] = mapped_column(Float)
+    minutes_change: Mapped[float | None] = mapped_column(Float)
+    confidence: Mapped[str | None] = mapped_column(String(8))
+
+
+class ScoutShadow(Base):
+    """A Footballer's Gameweek in the deadline run with no overrides, regex ones, and regex plus
+    Claude ones; the actual minutes and points are filled in once the Gameweek is final."""
+
+    __tablename__ = "scout_shadow"
+
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    gameweek: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    footballer_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    model: Mapped[str] = mapped_column(String(8))
+    xmins_none: Mapped[float] = mapped_column(REAL)
+    xmins_regex: Mapped[float] = mapped_column(REAL)
+    xmins_claude: Mapped[float] = mapped_column(REAL)
+    xp_none: Mapped[float] = mapped_column(REAL)
+    xp_regex: Mapped[float] = mapped_column(REAL)
+    xp_claude: Mapped[float] = mapped_column(REAL)
+    actual_minutes: Mapped[int | None] = mapped_column(SmallInteger)
+    actual_points: Mapped[int | None] = mapped_column(SmallInteger)
+    scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 # --- Seasons (ticket 40): the current season, and a new one waiting for /rollover ---
 
 

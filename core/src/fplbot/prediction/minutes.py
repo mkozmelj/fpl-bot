@@ -82,10 +82,16 @@ class MinutesModel:
         minutes = role.minutes_if_started
         for override in self._overrides.get(footballer.id, ()):
             if override.gameweek is None or override.gameweek == fixture.gameweek:
+                if override.availability is not None:
+                    start = _probability(usual * override.availability)
                 if override.start_probability is not None:
-                    start = min(1.0, max(0.0, override.start_probability))
+                    start = _probability(override.start_probability)
                 if override.minutes_if_started is not None:
-                    minutes = min(90.0, max(0.0, override.minutes_if_started))
+                    minutes = _minutes(override.minutes_if_started)
+                if override.start_probability_change is not None:
+                    start = _probability(start + override.start_probability_change)
+                if override.minutes_change is not None:
+                    minutes = _minutes(minutes + override.minutes_change)
         return Minutes(usual, role.minutes_if_started, start, minutes)
 
     def _role(
@@ -127,6 +133,14 @@ class MinutesModel:
             fixture.kickoff - window <= kickoff < fixture.kickoff
             for kickoff in self._kickoffs.get(club_id, ())
         )
+
+
+def _probability(value: float) -> float:
+    return min(1.0, max(0.0, value))
+
+
+def _minutes(value: float) -> float:
+    return min(90.0, max(0.0, value))
 
 
 def availability(footballer: FootballerIn, gameweeks_ahead: int, settings: XpSettings) -> float:

@@ -87,6 +87,9 @@ class FplFootballer:
     penalties_order: int | None = None
     direct_freekicks_order: int | None = None
     corners_and_indirect_freekicks_order: int | None = None
+    # FPL's templated team news ("" when it has none), and its link to the source article.
+    news: str = ""
+    scout_news_link: str | None = None
 
     @property
     def full_name(self) -> str:

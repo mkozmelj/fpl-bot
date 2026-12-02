@@ -61,6 +61,7 @@ def script_world(
         doubt = element["id"] in doubtful
         chance = 75 if doubt else None
         element["status"] = "d" if doubt else "a"
+        element["news"] = ""
         element["chance_of_playing_this_round"] = chance
         element["chance_of_playing_next_round"] = chance
         element["ep_next"] = f"{2 * xp.get(element['id'], 0.0):.1f}"
