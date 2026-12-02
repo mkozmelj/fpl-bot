@@ -16,7 +16,7 @@ from fplbot.prediction.settings import DEFAULT_ADVICE_SETTINGS, AdviceSettings
 
 TOP_OPTIONS = 3
 # Stored xP is single precision: a difference of exactly the tie band must still count as tied.
-_ROUNDING = 1e-4
+ROUNDING = 1e-4
 # Elite cohorts, as the sampler stores them, and the overall rank up to which a Member is
 # compared with the narrower one.
 TOP_10K = "10k"
@@ -59,7 +59,7 @@ def captain_advice(
     that breaks ties (a Footballer not in it was captained by nobody), or ``None`` if there are
     no current figures."""
     by_xp = sorted(candidates, key=lambda c: (-c.xp, c.footballer_id))
-    floor = by_xp[0].xp - settings.tie_band - _ROUNDING
+    floor = by_xp[0].xp - settings.tie_band - ROUNDING
     tied = [c for c in by_xp if c.xp >= floor]
     tie_break = None
     if len(tied) > 1:
