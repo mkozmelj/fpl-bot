@@ -39,8 +39,8 @@ CLEAR_ADVICE = (
     "Evidence: Strikewell has the highest xP, 0.8 ahead of Dribbleton.\n"
     "\n"
     "Vice-captain: Fakesson · 4.4 xP\n"
-    "Evidence: the highest xP among your starters in a different match with at least an 85% "
-    "chance to start (89%)."
+    "Evidence: the highest xP among the starters /bench picks in a different match with at "
+    "least an 85% chance to start (89%)."
 )
 
 
@@ -114,8 +114,8 @@ async def test_a_tie_is_broken_by_the_elite_captain_share_for_the_members_rank(
         "Strikewell 30%.\n"
         "\n"
         "Vice-captain: Strikewell · 6.3 xP\n"
-        "Evidence: the highest xP among your starters in a different match with at least an 85% "
-        "chance to start (89%)."
+        "Evidence: the highest xP among the starters /bench picks in a different match with at "
+        "least an 85% chance to start (89%)."
     )
 
 
@@ -191,8 +191,8 @@ async def test_a_double_gameweek_captain_gets_a_vice_from_neither_of_his_matches
         "Evidence: Strikewell has the highest xP, 3.0 ahead of Fakesson.\n"
         "\n"
         "Vice-captain: Passmore · 4.0 xP\n"
-        "Evidence: the highest xP among your starters in a different match with at least an 85% "
-        "chance to start (89%)."
+        "Evidence: the highest xP among the starters /bench picks in a different match with at "
+        "least an 85% chance to start (89%)."
     )
 
 
@@ -207,8 +207,39 @@ async def test_blanks_score_nothing_and_there_may_be_no_vice_captain(bot: BotHar
     assert reply.startswith("1. Strikewell (C) · 6.0 xP\n2. ")
     assert "2. Fakesson · 0.0 xP" in reply  # 9.0 had he played
     assert reply.endswith(
-        "\n\nVice-captain: none of your starters in a different match has at least an 85% "
-        "chance to start."
+        "\n\nVice-captain: none of the starters /bench picks in a different match has at "
+        "least an 85% chance to start."
+    )
+
+
+async def test_the_vice_captain_comes_from_the_xi_bench_recommends(bot: BotHarness) -> None:
+    # Lastpick (club 1, a different match from Strikewell) sat on the GW10 bench; /bench brings
+    # him in, so he may be vice-captain.
+    alice = await advised_member(bot, {212: 6.0, 213: 5.0, 102: 4.4})
+
+    await alice.send("/captain")
+    captain = alice.last_reply
+    await alice.send("/bench")
+
+    assert "\nVice-captain: Lastpick · 5.0 xP\n" in captain
+    assert "Lastpick 5.0" in alice.last_reply.split("Bench, in order:")[0]
+
+
+async def test_a_footballer_bench_would_bench_is_not_vice_captain(bot: BotHarness) -> None:
+    # Backline (club 1) was in the GW10 XI and is the only starter outside Strikewell's match
+    # with any xP, but ten of the others have more: /bench benches him.
+    xp = {212: 6.0, 103: 4.0, 213: 4.0, 203: 2.0}
+    xp |= dict.fromkeys((204, 205, 206, 207, 208, 209, 211), 4.0)
+    alice = await advised_member(bot, xp, clubs={207: 2, 213: 2})
+
+    await alice.send("/captain")
+    captain = alice.last_reply
+    await alice.send("/bench")
+
+    assert "Backline" in alice.last_reply.split("Bench, in order:")[1]
+    assert captain.endswith(
+        "\nVice-captain: none of the starters /bench picks in a different match has at least "
+        "an 85% chance to start."
     )
 
 

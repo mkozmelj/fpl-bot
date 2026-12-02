@@ -10,9 +10,8 @@ import logging
 from fplbot.delivery.xp import OwnXp
 from fplbot.jobs.scout import Scout
 from fplbot.jobs.xp_snapshot import SnapshotBuilder
-from fplbot.prediction.baseline import baseline_xp
+from fplbot.prediction.models import XP_MODELS
 from fplbot.prediction.snapshot import Override
-from fplbot.prediction.xp_model import core_xp
 from fplbot.prediction.xp_table import ModelName
 from fplbot.sources.fpl import FplError, FplSource
 from fplbot.store.notes import NoteStore
@@ -55,5 +54,5 @@ class NoteOverlay:
             log.info("member %d's notes not applied: %s", member_number, error.code)
             return OwnXp(footballers, None)
         shared = await self._scout.overrides(snapshot)
-        run = core_xp if model == "core" else baseline_xp
+        run = XP_MODELS[model]
         return OwnXp(footballers, run(snapshot, (*shared.applied, *overrides)))

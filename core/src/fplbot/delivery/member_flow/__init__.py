@@ -6,8 +6,8 @@
 - ``settings.py``: ``/settings``, ``/goal``, ``/tz``, ``/time``;
 - ``leave.py``: ``/leave``;
 - ``watch.py``: ``/watch`` (the Watch list);
-- ``views.py``: the read-only advice commands ``/squad``, ``/league``, ``/rivals``, ``/gap``,
-  ``/captain``.
+- ``views.py``: the advice commands ``/squad``, ``/league``, ``/rivals``, ``/gap``,
+  ``/captain``, ``/bench``, ``/why`` and ``/note``.
 """
 
 from fplbot.delivery.member_flow.flow import PAUSED_WHILE_NEW_SEASON_WAITS, MemberFlow

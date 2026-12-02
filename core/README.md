@@ -25,12 +25,15 @@ core/
                                  price_history.py, price_projections.py,
                                  live.py (httpx), fake.py (recorded fixtures)
     store/                       schema.py, migrations/ (Alembic), db.py and one module per
-                                 kind of data (members.py, seasons.py, xp.py, scout.py, ...)
+                                 kind of data (members.py, seasons.py, xp.py, scout.py,
+                                 accuracy.py: deadline runs with what was scored, ...)
     prediction/                  the xP model, pure (no database, clock or network):
                                  snapshot.py (inputs, Scout overrides), xp_model.py (Core),
                                  scout.py (regex reading of FPL's news into overrides),
                                  baseline.py, minutes.py, scoring.py (season rules),
                                  team_ratings.py (team strength, per-fixture expected goals),
+                                 match_evidence.py (what the ratings are fitted from),
+                                 models.py (the model behind each name), metrics.py,
                                  settings.py (every tunable), xp_table.py (output)
     backtest/                    `python -m fplbot backtest` (owner tool, see below): files.py
                                  (cache, downloads), season.py (vaastav history, what was
@@ -59,9 +62,10 @@ core/
                                  mini_league.py (/captain for the Mini-league Goal),
                                  why.py (/why; why_data.py: all it may send Claude),
                                  notes.py (/note),
-                                 accuracy.py (the owner's /accuracy views; accuracy_data.py:
-                                 deadline runs against what was scored),
+                                 accuracy.py (the owner's /accuracy views),
                                  rate_limit.py,
+                                 reply_queue.py (/why and /note are answered beside the
+                                 update queue; one chat's updates stay in order),
                                  owner_alerts.py (deduplicated owner incident DMs)
     jobs/                        runner.py (JobRunner: runs a job, reports outcome to the
                                  owner), scheduler.py (planner registry, no persisted
@@ -111,7 +115,7 @@ Only `delivery` knows about chats.
 | `/bench` | starting XI, bench order with P(needed), warning for an uncovered likely blank |
 | `/rivals [all]`, `/gap [100k] [captain]` | the Rival gap and the Elite gap, weighted by next-Gameweek xP |
 | `/why [captain\|bench\|gap]` | that advice plus Claude's paragraph (5 a day; else the advice alone) |
-| `/note <text>`, `/note`, `/note clear` | record, list or remove a Member's own team news (needs the Claude key) |
+| `/note <text>`, `/note`, `/note clear` | record, list or remove a Member's own team news (needs the Claude key; `clear` always works) |
 | `/watch`, `/goal`, `/time`, `/tz`, `/settings`, `/leave` | Watch list, settings and leaving |
 
 Owner only: `/invite`, `/status`, `/rollover` and `/accuracy price|xp|captain|scout` (plain
@@ -188,7 +192,8 @@ uv run python -m fplbot backtest --tune    # adds the settings grid on 2024/25 (
 No secrets, database or bot configuration. The first run downloads vaastav's per-Gameweek history
 (2024/25, 2025/26, and 2023/24's totals for priors) and the football-data.co.uk season CSVs into
 `.backtest-cache/` (git-ignored; `--cache-dir` moves it, `--offline` never downloads). It walks
-each season forward, so a Gameweek's forecast reads only what was public before its deadline,
+each season forward, so a Gameweek's forecast reads only what was public before its deadline
+(except that the fixture list is the final one: the history has no other),
 and scores the Core model, the Baseline, `ep_next` and the last-5 average. The report opens with
 a "bar met / bar not met" line per season for the Core switch-over PR. 2024/25 is the tuning
 season, 2025/26 the untouched check: tune only on 2024/25. vaastav has no `ep_next` (`xP` 0.0)
@@ -235,11 +240,17 @@ async def test_example(bot: BotHarness) -> None:
 The one approved exception (spec 43) is the xP model: `tests/test_xp_model.py` and
 `tests/test_xp_baseline.py` call `core_xp` / `baseline_xp` directly with small hand-built
 snapshots, with no bot or database; `tests/test_scout_news.py` does the same for the regex
-Scout's `read_news`. The backtest is an owner tool outside the bot: its tests go
+Scout's `read_news`. Two more pure functions are checked directly because their rules can't be
+worked through in chats: `tests/test_team_ratings.py` (`team_strength`, which the backtest needs
+too) and `tests/test_bench_logic.py` (`bench_advice`: P(needed), the best XI and the warning
+against brute force over many Squads; `/bench`'s scenarios stay in `tests/test_bench.py`). The
+backtest is an owner tool outside the bot: its tests go
 through its CLI and, for the no-leakage check, its pure `walk_forward`.
 
 Helpers: `bot.owner`, `bot.private_chat(user_id)`, `bot.group_chat(chat_id, user_id)`,
-`chat.send(text)` (feeds a Telegram update and waits for it to be handled), `bot.advance(delta)`,
+`chat.send(text)` (feeds a Telegram update and waits for it to be handled), `chat.post(text)`
+(feeds it and returns once the next update could be taken, while `/why` or `/note` may still
+be waiting for Claude), `bot.advance(delta)`,
 `bot.logs` (captured log lines), `await bot.database_text()` (every row as text, for "is X
 stored?" checks). Assert only on what chats receive, log lines and externally meaningful rows.
 Never on module calls, SQL or internal state.

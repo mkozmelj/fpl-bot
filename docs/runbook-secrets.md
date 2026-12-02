@@ -94,6 +94,8 @@ deploy, then delete the key.
   from then on Claude is off until the next month and the owner gets one DM. `/status` adds
   `(ceiling reached: off until next month)`. To turn it back on within the month, raise the
   variable and deploy.
+- **Calls at once:** `/why` and `/note` are answered side by side. Near the ceiling a call is
+  held back (the template is sent) while those awaiting an answer could reach it.
 - **Per Member:** at most 5 `/why` calls per UK day and 3 `/note`s per Gameweek. The Scout makes
   at most one call a Gameweek, for everyone together.
 
@@ -178,6 +180,23 @@ Afterwards:
 - After the next xP run, `/status` shows `xP: last run … · model in use: Baseline`, and `/captain`
   answers with `xP model: Baseline` in its header.
 - Do the restore drill again: the backup now includes Member notes.
+- Check FPL's newer news fields, which the tests can't (spec 43 asks for this before relying on
+  them). On your machine, and without saving the answer into the repo:
+
+  ```sh
+  curl -s https://fantasy.premierleague.com/api/bootstrap-static/ |
+    jq '.elements | {footballers: length,
+      with_scout_risks_field: map(select(has("scout_risks"))) | length,
+      with_news_link: map(.scout_news_link | select(. != null and . != "")) | length,
+      news_link_samples: [.[].scout_news_link | select(. != null and . != "")][:3],
+      scout_risks_samples: [.[].scout_risks | select(. != null and . != [])][:3]}'
+  ```
+
+  `scout_news_link` should be absent, empty or a web address: the bot reads it but shows it
+  nowhere yet. The bot doesn't read `scout_risks` at all, because it was empty for every
+  Footballer in the answer it was built against, so the shape of an entry is unverified. Once the
+  samples show entries (suspension risk, loan ineligibility), open an issue with their shape
+  before any code relies on it.
 
 ## Backtest
 
@@ -221,6 +240,11 @@ Reading the report:
 |---|---:|---:|---:|---:|---:|
 | 2024/25 (tuning) | 35 of 38 | 1.844 | 1.645 | 0.370 | 0.580 |
 | 2025/26 (check) | 11 of 38 | 1.979 | 1.673 | 0.342 | 0.582 |
+
+One look-ahead remains in these figures: the history has only the final fixture list, so a
+deadline's forecast sees later postponements and the blank and double Gameweeks they made, which
+nobody knew then. It can only flatter the bot's own forecasts, mostly over the longer horizons,
+and the history has nothing better.
 
 For comparison, the Baseline: MAE 1.812 and 1.908, rank correlation 0.483 and 0.469. Over the
 summed 5 and 8 Gameweek windows Core had a lower MAE than `ep_next` in both seasons; that doesn't

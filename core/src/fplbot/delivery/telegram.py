@@ -1,7 +1,8 @@
 """python-telegram-bot wiring: the only place that knows about Telegram updates.
 
 Only text messages and inline-button presses in private chats are handled; groups, channels and
-edits are ignored entirely. Errors are logged by type only, because exception messages can carry
+edits are ignored entirely. Which of them may be answered while the next is taken is
+``reply_queue.py``'s business. Errors are logged by type only, because exception messages can carry
 chat IDs.
 """
 
@@ -19,20 +20,31 @@ from telegram.ext import (
 )
 
 from fplbot.delivery.conversation import Conversation, Incoming, Press, Reply
+from fplbot.delivery.reply_queue import ReplyQueue
 
 log = logging.getLogger(__name__)
 
 
 def install(
-    application: Application[Any, Any, Any, Any, Any, Any], conversation: Conversation
+    application: Application[Any, Any, Any, Any, Any, Any],
+    conversation: Conversation,
+    replies: ReplyQueue,
 ) -> None:
     async def on_private_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         message, user = update.message, update.effective_user
         if message is None or message.text is None or user is None:
             return
         incoming = Incoming(chat_id=message.chat_id, user_id=user.id, text=message.text)
-        await _send(
-            context, message.chat_id, await conversation.respond(incoming, context.bot.username)
+
+        async def answer() -> None:
+            await _send(
+                context,
+                incoming.chat_id,
+                await conversation.respond(incoming, context.bot.username),
+            )
+
+        await replies.handle(
+            incoming.chat_id, answer, alongside=conversation.waits_for_claude(incoming.text)
         )
 
     async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -43,7 +55,11 @@ def install(
         if not isinstance(query.data, str):
             return
         press = Press(chat_id=chat.id, user_id=user.id, data=query.data)
-        await _send(context, chat.id, await conversation.press(press))
+
+        async def answer() -> None:
+            await _send(context, press.chat_id, await conversation.press(press))
+
+        await replies.handle(press.chat_id, answer, alongside=False)
 
     async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
         log.error("update handling failed: %s", type(context.error).__name__)

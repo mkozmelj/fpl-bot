@@ -7,7 +7,9 @@ or refused reply, or JSON that doesn't match its schema. A call is never retried
 
 Tokens are counted per UK calendar month. Once the month's total reaches the ceiling Claude is
 off until the next month, and the owner gets one DM (an owner notice, so a restart doesn't repeat
-it). Only counts, token totals and short codes are logged.
+it). Calls may overlap, so each one in flight is held against the month at the most it could use;
+while those could reach the ceiling no further call is made, and the ceiling is passed by at
+most one call, as if they came one at a time. Only counts, token totals and short codes are logged.
 """
 
 import asyncio
@@ -60,6 +62,8 @@ class Claude:
         self._tell_owner = tell_owner
         self._clock = clock
         self._ceiling = monthly_token_ceiling
+        self._held = 0  # tokens the calls awaiting an answer may use
+        self._books = asyncio.Lock()  # over reading and changing the month's total and ``_held``
 
     @property
     def configured(self) -> bool:
@@ -69,13 +73,9 @@ class Claude:
         return MonthUsage(await self._usage.month_tokens(self._month()), self._ceiling)
 
     async def available(self) -> bool:
-        """Whether a call would be made now: there is a key and the month has tokens left."""
-        if self._api is None:
-            return False
-        month = await self.month_usage()
-        if month.exhausted:
-            await self._ceiling_reached(month)
-        return not month.exhausted
+        """Whether a call would be made now: there is a key and the month has tokens left,
+        the calls in flight counted."""
+        return self._api is not None and await self._admit(0)
 
     async def text(self, prompt: str, *, max_tokens: int = MAX_TOKENS) -> str | None:
         """Claude's prose answer to ``prompt``, or ``None``."""
@@ -100,21 +100,32 @@ class Claude:
         return None
 
     async def _ask(self, request: ClaudeRequest) -> str | None:
-        if self._api is None or not await self.available():
+        held = _at_most(request)
+        if self._api is None or not await self._admit(held):
             return None
         try:
-            reply = await self._within_timeout(self._api, request)
-        except ClaudeApiError as error:
-            log.warning("claude call failed: %s", error.code)
-            return None
-        except Exception as error:  # whatever it is, the caller has a fallback
-            log.error("claude call failed: %s", type(error).__name__)
-            return None
-        log.info("claude call: %d input, %d output tokens", reply.input_tokens, reply.output_tokens)
-        month = self._month()
-        await self._usage.add_tokens(
-            season_of(self._clock.now()), month, reply.input_tokens, reply.output_tokens
-        )
+            try:
+                reply = await self._within_timeout(self._api, request)
+            except ClaudeApiError as error:
+                log.warning("claude call failed: %s", error.code)
+                return None
+            except Exception as error:  # whatever it is, the caller has a fallback
+                log.error("claude call failed: %s", type(error).__name__)
+                return None
+            log.info(
+                "claude call: %d input, %d output tokens", reply.input_tokens, reply.output_tokens
+            )
+            async with self._books:  # counted and no longer held, in one step
+                await self._usage.add_tokens(
+                    season_of(self._clock.now()),
+                    self._month(),
+                    reply.input_tokens,
+                    reply.output_tokens,
+                )
+                self._held -= held
+                held = 0
+        finally:
+            self._held -= held
         used = await self.month_usage()
         if used.exhausted:
             await self._ceiling_reached(used)
@@ -122,6 +133,19 @@ class Claude:
             log.info("claude answer dropped: incomplete")
             return None
         return reply.text.strip() or None
+
+    async def _admit(self, tokens: int) -> bool:
+        """Whether the month has room for another call; if so, hold ``tokens`` for it."""
+        async with self._books:
+            month = await self.month_usage()
+            room = month.tokens + self._held < month.ceiling
+            if room:
+                self._held += tokens
+        if month.exhausted:
+            await self._ceiling_reached(month)
+        elif not room:
+            log.info("claude not called: the calls in flight may reach the month's ceiling")
+        return room
 
     async def _within_timeout(self, api: ClaudeApi, request: ClaudeRequest) -> ClaudeReply:
         """The reply, unless it takes longer than ``CALL_TIMEOUT_SECONDS`` on the bot's clock."""
@@ -150,3 +174,9 @@ class Claude:
 
     def _month(self) -> str:
         return self._clock.now().astimezone(UK_ZONE).strftime("%Y-%m")
+
+
+def _at_most(request: ClaudeRequest) -> int:
+    """More tokens than ``request`` can use: its output limit and a token per byte sent."""
+    schema = "" if request.schema is None else json.dumps(request.schema)
+    return request.max_tokens + len((request.prompt + schema).encode())

@@ -212,21 +212,30 @@ async def test_advice_reads_the_current_run_with_the_model_in_use(bot: BotHarnes
     assert switched.xp_in(11) == {f: core.gameweek(f, 11).xp for f in xp}
 
 
+async def stored_ep_next(bot: BotHarness) -> dict[int, float]:
+    """Every ``ep_next`` kept with a stored run, by Footballer."""
+    return {
+        row.footballer_id: row.ep_next
+        for run in await bot.app.xp_store.runs(SEASON)
+        for row in await bot.app.xp_store.footballers(run.id)
+        if row.ep_next is not None
+    }
+
+
 async def test_only_the_deadline_run_stores_ep_next(bot: BotHarness) -> None:
     await scheduled(bot)
     await down_until(bot, at(21, 9, 20))
-    before = await bot.app.xp_store.ep_next(SEASON, 11)
+    before = await stored_ep_next(bot)
 
     await advance_to(bot, at(21, 9, 32))
 
-    stored = await bot.app.xp_store.ep_next(SEASON, 11)
-    deadline_run = await bot.app.xp_store.deadline_run(SEASON, 11)
+    stored = await stored_ep_next(bot)
+    [deadline_run] = [r for r in await bot.app.xp_store.runs(SEASON) if r.trigger == "deadline"]
     assert before == {}
     assert len(stored) == FOOTBALLERS
     assert stored[101] == pytest.approx(3.5)
     assert stored[102] == pytest.approx(6.1)
     assert stored[212] == pytest.approx(5.4)
-    assert deadline_run is not None
     assert deadline_run.current
 
 

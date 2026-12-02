@@ -156,21 +156,6 @@ class XpStore:
             )
             return None if row is None else _info(row)
 
-    async def deadline_run(self, season: str, gameweek: int) -> XpRunInfo | None:
-        """``gameweek``'s deadline run (kept all season), if it was made."""
-        async with self._sessions() as session:
-            row = await session.scalar(
-                select(XpRun)
-                .where(
-                    XpRun.season == season,
-                    XpRun.gameweek == gameweek,
-                    XpRun.trigger == "deadline",
-                )
-                .order_by(XpRun.id.desc())
-                .limit(1)
-            )
-            return None if row is None else _info(row)
-
     async def footballers(self, run_id: int) -> list[XpFootballerRow]:
         async with self._sessions() as session:
             rows = await session.scalars(
@@ -192,25 +177,6 @@ class XpStore:
         async with self._sessions() as session:
             rows = await session.scalars(statement)
             return [_row(XpFixtureRow, row) for row in rows]
-
-    async def ep_next(self, season: str, gameweek: int) -> dict[int, float]:
-        """FPL's ``ep_next`` for ``gameweek`` as its deadline run saw it, by Footballer; empty
-        if that run was not made."""
-        async with self._sessions() as session:
-            rows = await session.execute(
-                select(XpFootballer.footballer_id, XpFootballer.ep_next)
-                .join(XpRun, XpRun.id == XpFootballer.run_id)
-                .where(
-                    XpRun.season == season,
-                    XpRun.gameweek == gameweek,
-                    XpRun.trigger == "deadline",
-                    XpFootballer.ep_next.is_not(None),
-                )
-                .order_by(XpRun.id)
-            )
-            return {
-                footballer: float(value) for footballer, value in rows.tuples() if value is not None
-            }
 
 
 def _info(row: XpRun) -> XpRunInfo:

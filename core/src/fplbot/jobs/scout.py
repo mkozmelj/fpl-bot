@@ -23,18 +23,18 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 
-from fplbot.clock import Clock
+from fplbot.clock import UK_ZONE, Clock
 from fplbot.explain import scout as claude_scout
 from fplbot.explain.claude import Claude
 from fplbot.jobs.gameweek_final import GW_FINAL_COMPLETION
 from fplbot.jobs.runner import Job, waiting_while_updating
 from fplbot.jobs.scheduler import PlannedRun
 from fplbot.jobs.xp_snapshot import SnapshotBuilder
-from fplbot.prediction.baseline import baseline_xp
+from fplbot.prediction.models import XP_MODELS
 from fplbot.prediction.scout import Leftover, ScoutReading, read_news
 from fplbot.prediction.settings import DEFAULT_SETTINGS
 from fplbot.prediction.snapshot import Override, Snapshot
-from fplbot.prediction.xp_model import core_xp, horizon
+from fplbot.prediction.xp_model import horizon
 from fplbot.prediction.xp_table import ModelName
 from fplbot.sources.fpl import BOOTSTRAP_MAX_AGE, FplSource
 from fplbot.store.completions import CompletionStore, gameweek_period
@@ -119,7 +119,7 @@ def shadow_rows(
     snapshot: Snapshot, scout: ScoutOverrides, model: ModelName
 ) -> list[ScoutShadowRow]:
     """The next Gameweek three ways, for each Footballer where they differ."""
-    run = core_xp if model == "core" else baseline_xp
+    run = XP_MODELS[model]
     gameweek = snapshot.next_gameweek
     regex = scout.reading.overrides
     ways: list[dict[int, tuple[float, float]]] = []
@@ -191,11 +191,15 @@ class LeftoverScout:
                 return
             snapshot = await self._snapshots.build(fpl, season, gameweek, max_age=max_age)
             leftovers = await self._changed(season, gameweek, read_news(snapshot).leftovers)
-            suggestions = await self._ask(fpl, leftovers) if leftovers else []
+            calling = bool(leftovers) and await self._claude.available()
+            called_on = self._clock.now().astimezone(UK_ZONE).date() if calling else None
+            suggestions = await self._ask(fpl, leftovers) if calling else []
             await self._scout.save_claude(
-                season, gameweek, [(s.override, s.confidence) for s in suggestions]
+                season, gameweek, [(_suggested(s), s.confidence) for s in suggestions]
             )
-            await self._store.save_run(season, gameweek, len(leftovers), len(suggestions))
+            await self._store.save_run(
+                season, gameweek, len(leftovers), len(suggestions), called_on=called_on
+            )
             await self._completions.record(SCOUT_JOB, season, period, self._clock.now())
             log.info(
                 "scout for gameweek %d: %d leftovers, %d claude overrides",
@@ -274,6 +278,14 @@ class ShadowScoring:
             GW_FINAL_COMPLETION, season, (gameweek_period(gw) for gw in gameweeks)
         )
         return [gw for gw in gameweeks if gameweek_period(gw) in done]
+
+
+def _suggested(suggestion: claude_scout.Suggestion) -> Override:
+    return Override(
+        suggestion.footballer_id,
+        start_probability_change=suggestion.start_probability_change,
+        minutes_change=suggestion.minutes_change,
+    )
 
 
 def _same(a: tuple[float, float], b: tuple[float, float]) -> bool:

@@ -4,14 +4,15 @@ predictions, never Member data, and kept across seasons.
 - ``scout_overrides``: per season, Gameweek, Footballer and source, the override as stored (the
   fields of ``prediction.snapshot.Override``, plus Claude's confidence). A Gameweek's rows stop
   changing once its deadline has passed.
-- ``scout_runs``: per season and Gameweek, the counts of the "scout" job (ticket 56).
+- ``scout_runs``: per season and Gameweek, the counts of the "scout" job (ticket 56) and the day
+  it called Claude.
 - ``scout_shadow``: per season, Gameweek and Footballer some override moved, the deadline run's
   xMins and xP three ways, and (once the Gameweek is final) what he actually played and scored.
 """
 
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, fields
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from sqlalchemy import delete, exists, func, insert, select, update
@@ -103,8 +104,17 @@ class ScoutStore:
             )
             return [_row(ScoutOverrideRow, row) for row in rows]
 
-    async def save_run(self, season: str, gameweek: int, leftovers: int, overrides: int) -> None:
-        counts = {"leftovers": leftovers, "overrides": overrides}
+    async def save_run(
+        self,
+        season: str,
+        gameweek: int,
+        leftovers: int,
+        overrides: int,
+        *,
+        called_on: date | None,
+    ) -> None:
+        """``called_on``: the UK day Claude was called, if it was."""
+        counts = {"leftovers": leftovers, "overrides": overrides, "called_on": called_on}
         async with self._sessions.begin() as session:
             await session.execute(
                 upsert(ScoutRun)
@@ -122,6 +132,14 @@ class ScoutStore:
                 .limit(1)
             )
             return None if row is None else _row(ScoutRunInfo, row)
+
+    async def calls_on(self, day: date) -> int:
+        """The "scout" job's calls to Claude on ``day`` (at most one per Gameweek)."""
+        async with self._sessions() as session:
+            calls = await session.scalar(
+                select(func.count()).select_from(ScoutRun).where(ScoutRun.called_on == day)
+            )
+            return int(calls or 0)
 
     async def replace_shadow(
         self, season: str, gameweek: int, rows: Sequence[ScoutShadowRow]

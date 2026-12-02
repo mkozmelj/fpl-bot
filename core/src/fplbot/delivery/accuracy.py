@@ -6,18 +6,21 @@ unknown one, the four are listed. Only the owner is ever answered (``conversatio
 import logging
 from collections.abc import Sequence
 from datetime import timedelta
+from typing import cast
 
 from fplbot.advice.captain import elite_cohort
 from fplbot.advice.captain_report import CaptainPicks, captain_picks
 from fplbot.advice.outlook import FixtureOutlook, Outlook
 from fplbot.advice.price_accuracy import price_accuracy
 from fplbot.advice.scout_report import Group, scout_report
-from fplbot.advice.xp_accuracy import PREDICTORS, GameweekResult, bar, score
+from fplbot.advice.xp_accuracy import PREDICTORS, GameweekResult, bar, result, score
 from fplbot.clock import UK_ZONE, Clock
 from fplbot.delivery import texts
-from fplbot.delivery.accuracy_data import AccuracyReader, DeadlineForecast, result
 from fplbot.delivery.price_accuracy import render_accuracy
+from fplbot.delivery.xp import stored_xp
 from fplbot.prediction.settings import CLAUDE_BAR_FOOTBALLER_GAMEWEEKS, CLAUDE_BAR_GAMEWEEKS
+from fplbot.prediction.xp_table import ModelName
+from fplbot.store.accuracy import AccuracyReader, DeadlineForecast
 from fplbot.store.elite import EliteStore
 from fplbot.store.price_history import PriceHistoryStore
 from fplbot.store.reference import ReferenceStore
@@ -182,16 +185,14 @@ def _captain_totals(picks: Sequence[tuple[DeadlineForecast, CaptainPicks]]) -> s
 
 def _candidates(forecast: DeadlineForecast) -> list[Outlook]:
     """Every Footballer of the run in its Gameweek, with the xP of the model then in use."""
-    core = forecast.run.model_in_use == "core"
+    model = cast(ModelName, forecast.run.model_in_use)  # as the run stored it
     return [
         Outlook(
             footballer.footballer_id,
             position=None,
             starter=True,
             fixtures=tuple(
-                FixtureOutlook(
-                    row.fixture_id, row.start_probability, row.core_xp if core else row.baseline_xp
-                )
+                FixtureOutlook(row.fixture_id, row.start_probability, stored_xp(row, model))
                 for row in forecast.fixtures.get(footballer.footballer_id, ())
             ),
         )

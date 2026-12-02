@@ -3,6 +3,26 @@ backtest and the live ``/accuracy`` reports."""
 
 import math
 from collections.abc import Sequence
+from typing import Protocol
+
+
+class Measured(Protocol):
+    """One predictor's figures over some Gameweeks; None where there was nothing to measure."""
+
+    @property
+    def mae(self) -> float | None: ...
+    @property
+    def rank_correlation(self) -> float | None: ...
+
+
+def meets_bar(core: Measured | None, ep_next: Measured | None) -> bool:
+    """The bar to ship (spec 43): the Core model has a lower MAE and a higher rank correlation
+    than ``ep_next``."""
+    if core is None or ep_next is None or core.mae is None or ep_next.mae is None:
+        return False
+    if core.rank_correlation is None or ep_next.rank_correlation is None:
+        return False
+    return core.mae < ep_next.mae and core.rank_correlation > ep_next.rank_correlation
 
 
 def spearman(xs: Sequence[float], ys: Sequence[float]) -> float | None:

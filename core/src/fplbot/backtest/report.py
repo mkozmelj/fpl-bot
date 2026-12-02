@@ -10,6 +10,7 @@ from fplbot.backtest.evaluate import Buckets, Score, buckets, score
 from fplbot.backtest.season import Season
 from fplbot.backtest.tune import TuningRow
 from fplbot.backtest.walk import CORE, EP_NEXT, PREDICTORS, Forecast
+from fplbot.prediction.metrics import meets_bar
 
 HORIZONS = (3, 5, 8)  # Gameweeks, besides the next one
 
@@ -30,12 +31,7 @@ class SeasonResult:
     @property
     def bar_met(self) -> bool:
         """The Core model beats ``ep_next`` on both MAE and rank correlation, next Gameweek."""
-        core, ep_next = self.scores[CORE, 1], self.scores[EP_NEXT, 1]
-        if core is None or ep_next is None:
-            return False
-        if core.rank_correlation is None or ep_next.rank_correlation is None:
-            return False
-        return core.mae < ep_next.mae and core.rank_correlation > ep_next.rank_correlation
+        return meets_bar(self.scores[CORE, 1], self.scores[EP_NEXT, 1])
 
 
 def season_result(season: Season, role: str, forecasts: Sequence[Forecast]) -> SeasonResult:
@@ -190,8 +186,11 @@ def _method() -> list[str]:
         "- `ep_next` is vaastav's `xP` column (FPL's expected points for the Gameweek). For "
         "later Gameweeks it is repeated per club fixture; the last-5 average likewise.",
         "- Limits of the history: no FPL news (status, chance of playing) per Gameweek, so the "
-        "Core model and the Baseline see none while `ep_next` already includes it; the "
-        "fixture schedule is the season as finally played.",
+        "Core model and the Baseline see none while `ep_next` already includes it.",
+        "- The history has only the final fixture list, so a deadline's forecast sees later "
+        "postponements and the blank and double Gameweeks they made, which nobody knew then. "
+        "This can make the Core model, the Baseline and the last-5 average look better than "
+        "they would have live, mostly over the longer horizons.",
     ]
 
 

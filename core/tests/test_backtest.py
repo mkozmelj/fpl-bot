@@ -54,6 +54,10 @@ def test_report_states_the_bar_for_each_season(report: str) -> None:
     assert "beat `ep_next` on both MAE and rank correlation" in report
 
 
+def test_report_says_the_fixture_list_is_the_final_one(report: str) -> None:
+    assert "a deadline's forecast sees later postponements" in report
+
+
 def test_deadlines_without_ep_next_are_left_out_of_the_scores(report: str) -> None:
     tuning, check = report.split("## 2024/25 (tuning season)")[1].split("## 2025/26")
     assert "10 deadlines walked forward; all 10 scored." in tuning

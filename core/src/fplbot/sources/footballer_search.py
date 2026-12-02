@@ -14,6 +14,21 @@ from collections.abc import Iterable, Sequence
 from fplbot.sources.fpl import FplFootballer
 
 _WORD = re.compile(r"[a-z0-9]+")
+# Letters Unicode doesn't decompose into a plain letter and an accent (casefolded forms; casefold
+# itself turns ß into ss).
+_PLAIN = str.maketrans(
+    {
+        "ø": "o",
+        "ł": "l",
+        "đ": "d",
+        "ð": "d",
+        "ħ": "h",
+        "\u0131": "i",
+        "æ": "ae",
+        "œ": "oe",
+        "þ": "th",
+    }
+)
 
 
 def search(footballers: Iterable[FplFootballer], query: str) -> list[FplFootballer]:
@@ -61,4 +76,5 @@ def _starts_words(typed: Sequence[str], words: Sequence[str]) -> bool:
 
 def _fold(text: str) -> str:
     decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+    bare = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return bare.casefold().translate(_PLAIN)

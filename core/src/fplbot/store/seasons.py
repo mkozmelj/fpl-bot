@@ -77,6 +77,12 @@ log = logging.getLogger(__name__)
 _SEASON_START_MONTH = 7
 
 
+def previous_season(season: str) -> str:
+    """``"2026-27"`` -> ``"2025-26"``."""
+    first = int(season[:4]) - 1
+    return f"{first}-{(first + 1) % 100:02d}"
+
+
 def calendar_season(moment: datetime) -> str:
     """The season a moment falls in by the calendar (July to June)."""
     first_year = moment.year if moment.month >= _SEASON_START_MONTH else moment.year - 1

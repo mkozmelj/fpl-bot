@@ -353,14 +353,14 @@ def captain_vice(name: str, xp: float) -> str:
 def captain_vice_reason(floor: int, start: int) -> str:
     """``floor`` and ``start`` in whole percent."""
     return (
-        "Evidence: the highest xP among your starters in a different match with at least an "
-        f"{floor}% chance to start ({start}%)."
+        "Evidence: the highest xP among the starters /bench picks in a different match with at "
+        f"least an {floor}% chance to start ({start}%)."
     )
 
 
 def captain_no_vice(floor: int) -> str:
     return (
-        "Vice-captain: none of your starters in a different match has at least an "
+        "Vice-captain: none of the starters /bench picks in a different match has at least an "
         f"{floor}% chance to start."
     )
 
@@ -539,9 +539,9 @@ def bench_xi(formation: str, xp: float) -> str:
     return f"XI ({formation}) · {xp:.1f} xP"
 
 
-def bench_line_up(position: str, players: Sequence[tuple[str, float]]) -> str:
-    """``players``: (name, xP)."""
-    return f"{position}: {', '.join(f'{name} {xp:.1f}' for name, xp in players)}"
+def bench_line_up(position: str, footballers: Sequence[tuple[str, float]]) -> str:
+    """``footballers``: (name, xP)."""
+    return f"{position}: {', '.join(f'{name} {xp:.1f}' for name, xp in footballers)}"
 
 
 def bench_sub(place: str, name: str, xp_if_plays: float, needed: int) -> str:
@@ -578,6 +578,11 @@ WHY_USAGE = "Use /why captain, /why bench or /why gap. /why alone explains the c
 # --- Member notes (ticket 57) ---
 
 NOTE_NOT_AVAILABLE = "Notes aren't available on this bot."
+NOTES_REMOVED = "Removed any note text you had stored."
+NOTE_OVERTAKEN = (
+    "That Gameweek's notes were cleared away while I was reading yours, so nothing from it is "
+    "stored. Send it again if it still applies."
+)
 NOTE_NO_FOOTBALLER = (
     "I couldn't find a Footballer's name in that note. Name who it's about, as FPL spells him, "
     "and send it again."
@@ -1266,14 +1271,18 @@ def status_claude_unknown(configured: bool) -> str:
     return f"Claude: {'configured' if configured else 'not configured'} · usage unknown"
 
 
-STATUS_SCOUT_NEVER = "Scout: not run yet"
 STATUS_SCOUT_UNKNOWN = "Scout: unknown"
 
 
-def status_scout(gameweek: int, leftovers: int, overrides: int) -> str:
+def status_scout_never(calls: int) -> str:
+    return f"Scout: not run yet · calls today: {calls}"
+
+
+def status_scout(gameweek: int, leftovers: int, overrides: int, calls: int) -> str:
+    """``calls``: the Scout's calls to Claude today."""
     news = "news leftover" if leftovers == 1 else "news leftovers"
     claude = "Claude override" if overrides == 1 else "Claude overrides"
-    return f"Scout (GW{gameweek}): {leftovers} {news} · {overrides} {claude}"
+    return f"Scout (GW{gameweek}): {leftovers} {news} · {overrides} {claude} · calls today: {calls}"
 
 
 def claude_ceiling(tokens: int, ceiling: int) -> str:

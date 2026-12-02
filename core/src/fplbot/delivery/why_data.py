@@ -89,7 +89,7 @@ def captain_data(view: CaptainView) -> WhyData:
         mentioned.add(names[vice.footballer_id])
         vice_data = option(vice) | {
             "tag": EVIDENCE,
-            "why": "highest xP among starters in a different match who are likely to start",
+            "why": "highest xP among the recommended XI in a different match, likely to start",
             "chance_to_start_percent": percent(vice.start_probability),
             "minimum_chance_to_start_percent": percent(
                 DEFAULT_ADVICE_SETTINGS.vice_start_probability_floor

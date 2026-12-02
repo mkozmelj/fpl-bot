@@ -5,7 +5,7 @@ goals``). A ``TeamRatings`` fills them from a ``SeasonView``, which holds only r
 the deadline and finished Gameweeks' FPL stats, so a fit plugged in here cannot see the future.
 
 ``FittedRatings`` is the production fit (ticket 46): the same evidence the daily odds job builds
-(``jobs.odds.match_evidence``: football-data.co.uk scores, closing odds and match xG, plus FPL
+(``prediction.match_evidence``: football-data.co.uk scores, closing odds and match xG, plus FPL
 xG per club and Gameweek) and the same ``prediction.team_ratings.team_strength``, fitted as of the
 deadline.
 """
@@ -14,7 +14,7 @@ from dataclasses import replace
 from typing import Protocol
 
 from fplbot.backtest.season import SeasonView
-from fplbot.jobs.odds import match_evidence
+from fplbot.prediction.match_evidence import match_evidence
 from fplbot.prediction.settings import DEFAULT_RATING_SETTINGS, RatingSettings
 from fplbot.prediction.snapshot import FixtureIn
 from fplbot.prediction.team_ratings import ScheduledFixture, team_strength

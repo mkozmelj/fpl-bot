@@ -8,6 +8,7 @@ so they change advice only with ``claude_overrides_live`` on.
 
 import json
 import re
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -178,9 +179,39 @@ async def test_a_note_naming_no_footballer_asks_claude_nothing(bot: BotHarness) 
 async def test_without_an_api_key_notes_are_not_available(bot: BotHarness) -> None:
     alice = await bot.active_member(2001, 1001)
 
-    for command in ("/note", f"/note {KNOCK}", "/note clear"):
+    for command in ("/note", f"/note {KNOCK}"):
         assert await ask(alice, command) == "Notes aren't available on this bot."
     assert bot.claude.requests == []
+
+
+async def test_note_clear_removes_the_text_even_without_a_key_or_while_a_new_season_waits(
+    bot: BotHarness,
+) -> None:
+    await notes_bot(bot, live=True)
+    alice = await advised_member(bot, CLEAR)
+    bob = await second_member(bot)
+    bot.claude.respond(reading())
+    await alice.send(f"/note {KNOCK}")
+    await bob.send("/note Strikewell trained alone")
+    # The owner takes the key away: PRIVACY.md still promises that /note clear removes the text.
+    await bot.restart(config=replace(bot.config, anthropic_api_key=None))
+
+    assert await ask(alice, "/note clear") == (
+        "Removed any note text you had stored. Notes aren't available on this bot."
+    )
+
+    stored = await bot.database_text()
+    assert "pulled up" not in stored
+    assert "trained alone" in stored  # another Member's note is untouched
+    assert len(rows(stored, "member_note_overrides")) == 1
+    assert APPLIED not in await ask(alice, "/captain")
+
+    await new_season_shows(bot)
+
+    assert await ask(bob, "/note clear") == (
+        "Removed any note text you had stored. Notes aren't available on this bot."
+    )
+    assert "trained alone" not in await bot.database_text()
 
 
 async def test_the_prompt_names_only_the_note_and_candidate_footballers_and_nothing_is_logged(
