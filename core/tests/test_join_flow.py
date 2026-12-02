@@ -28,6 +28,7 @@ ASK_TZ = (
 TZ_BUTTONS = ["Europe/London", "Europe/Paris", "America/New_York", "Asia/Kolkata"]
 HELP = (
     "/squad  your Squad at the last deadline\n"
+    "/captain  captain and vice-captain for the next Gameweek\n"
     "/league  your league table\n"
     "/rivals  where your Squad differs from your nearest Rivals\n"
     "/rivals all\n"

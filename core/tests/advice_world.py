@@ -46,9 +46,10 @@ def script_world(
     *,
     matches: Sequence[tuple[int, int, str]] = TWO_MATCHES,
     doubtful: Sequence[int] = (),
+    clubs: Mapping[int, int] | None = None,
 ) -> None:
     """``xp``: wanted GW11 xP by Footballer (others 0). ``matches``: GW11's (home club, away
-    club, kickoff)."""
+    club, kickoff). ``clubs``: Footballers moved to another club."""
     bootstrap = recorded("bootstrap-static")
     club = bootstrap["teams"][0]
     bootstrap["teams"] += [
@@ -56,6 +57,7 @@ def script_world(
         for number in (4, 5, 6)
     ]
     for element in bootstrap["elements"]:
+        element["team"] = (clubs or {}).get(element["id"], element["team"])
         doubt = element["id"] in doubtful
         chance = 75 if doubt else None
         element["status"] = "d" if doubt else "a"
@@ -99,10 +101,11 @@ async def advised_member(
     *,
     matches: Sequence[tuple[int, int, str]] = TWO_MATCHES,
     doubtful: Sequence[int] = (),
+    clubs: Mapping[int, int] | None = None,
     league: str | None = None,
 ) -> Chat:
     """Team 1001's Member in this world, with the Squad backfilled and an xP run stored."""
-    script_world(bot, xp, matches=matches, doubtful=doubtful)
+    script_world(bot, xp, matches=matches, doubtful=doubtful, clubs=clubs)
     member = await member_with_goal(bot, user_id=2001, team_id=1001, league=league)
     await run_xp(bot)
     return member
