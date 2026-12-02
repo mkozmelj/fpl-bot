@@ -39,6 +39,15 @@ class CurrentXp:
         return {r.footballer_id: r.xp for r in self.table.by_gameweek if r.gameweek == gameweek}
 
 
+@dataclass(frozen=True)
+class NextXp:
+    """The model in use's xP in one Gameweek, by Footballer (0 in a blank; a Footballer who
+    joined FPL after the run is missing)."""
+
+    model: ModelName
+    xp: dict[int, float]
+
+
 class XpReader:
     def __init__(self, store: XpStore, model_in_use: ModelName = MODEL_IN_USE) -> None:
         self._store = store
@@ -50,6 +59,14 @@ class XpReader:
         if run is None:
             return None
         return CurrentXp(run, await self.table(run, self.model_in_use))
+
+    async def in_gameweek(self, season: str, gameweek: int | None) -> NextXp | None:
+        """The current run's xP in ``gameweek``; ``None`` without a Gameweek, before the first
+        run, or if the run doesn't cover it."""
+        current = await self.current(season)
+        if current is None or gameweek is None or not current.covers(gameweek):
+            return None
+        return NextXp(current.model, current.xp_in(gameweek))
 
     async def table(self, run: XpRunInfo, model: ModelName) -> XpTable:
         """``model``'s table of a stored run (values to single precision)."""

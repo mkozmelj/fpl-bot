@@ -456,9 +456,10 @@ RIVALS_NOT_IN_TABLE = (
     "You're not in this league's table yet: FPL adds new managers at its next update. "
     "/rivals all compares you with everyone in it."
 )
-RIVALS_NO_STATS = (
-    "I don't have Footballers' points from finished Gameweeks yet, so I can't weigh the "
-    "differences. Try again later."
+# Both Gap views, without next-Gameweek xP to weigh with.
+GAP_NO_XP = (
+    "I don't have Expected points for the next Gameweek yet, so I can't weigh the differences. "
+    "Try again later."
 )
 RIVALS_YOU_BACK = "You back, they mostly don't"
 RIVALS_THEY_BACK = "They back, you don't"
@@ -472,6 +473,10 @@ def rivals_header(league: str, count: int, everyone: bool) -> str:
     rivals = "Rival" if count == 1 else "Rivals"
     who = f"all {count} {rivals}" if everyone else f"nearest {count} by rank"
     return f"Rival gap · {league} · {who}"
+
+
+def rivals_weighted(model: str) -> str:
+    return f"Edges weighted by xP ({model_name(model)})."
 
 
 def rivals_opponent_header(league: str, gameweek: int, team_name: str | None) -> str:
@@ -597,10 +602,10 @@ def gap_previous_figures(used: int, current: int) -> str:
     return f"⚠ Using GW{used} figures (GW{current} sample not finished)."
 
 
-def gap_edge_explained(cohort: str) -> str:
+def gap_edge_explained(cohort: str, model: str) -> str:
     return (
         "Edge = points per GW you gain (+) or give up (−) against the average top "
-        f"{cohort} manager, weighted by average points over the last 4 Gameweeks."
+        f"{cohort} manager, weighted by xP ({model_name(model)})."
     )
 
 

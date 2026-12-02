@@ -5,8 +5,8 @@ For each Footballer, against a reference group (Rivals, or an Elite cohort):
     edge(f) = (you start − ref XI share) * w(f) + (you captain − ref captain share) * w(f)
 
 in points per Gameweek you gain (+) or give up (−) against the reference group's average. The
-weight ``w`` is an input: Phase 1 passes average points over the last 4 finished Gameweeks,
-Phase 2 can pass Expected points without changing anything here.
+weight ``w`` is an input: delivery passes the next Gameweek's Expected points from the model in
+use (0 in a blank).
 
 A Footballer is shown only when his difference beats twice the margin of error (the XI-share
 difference; the captain-share difference for the captain-only view) and ``|edge| >= 0.35``: at
