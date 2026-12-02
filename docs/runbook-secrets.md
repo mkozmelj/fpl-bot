@@ -88,7 +88,8 @@ Railway → Variables → `OWNER_TELEGRAM_ID`, deploy.
 ## Nightly Member backup
 
 Every night at 04:00 UK time the bot exports the Member and config tables (`members`, with each
-Member's Goal and settings; `invites`; `watch_list`) as SQL, encrypts it with `age` to
+Member's Goal and settings; `invites`; `watch_list`; `member_notes` and
+`member_note_overrides`) as SQL, encrypts it with `age` to
 `BACKUP_AGE_PUBLIC_KEY` and sends it to the owner chat as `fplbot-members-<date>.sql.age`. The
 caption gives the time taken and the Member count. The chat keeps the last 7: Telegram lets a
 bot delete only messages under 48 hours old, so once 7 backup messages exist, each new backup

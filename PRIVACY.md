@@ -13,6 +13,10 @@ responsibility.
 - Your FPL team's public history and picks, fetched from the official FPL API.
 - Invite codes, stored only as hashes.
 - How many times you used `/why` today, for the daily limit. Older days are dropped.
+- Your **`/note` texts** and what Claude read in them, for the next deadline's Gameweek (at
+  most 3 a Gameweek). A note stops counting at that deadline and is deleted the next time any
+  Member uses `/note`, and at the latest at the season rollover. `/note clear` removes your
+  text at once, keeping only that a note was used.
 
 The bot also stores the public picks of **Rivals** (other managers in your Followed leagues) for
 the current season, and, if your Goal is a Mini-league, the weekly points of the Rivals directly
@@ -39,9 +43,9 @@ to Claude or any other AI service.
   including whether a Mini-league Goal changed the pick.
 - **FPL's news about Footballers**, once a Gameweek, for the lines the bot can't read itself:
   Footballer ID, name, club and FPL's news text. Nothing about any Member.
-- **`/note` text** (once `/note` is available): the team news you type, with a list of candidate
-  Footballers. It is sent as you wrote it, so don't put anything about yourself or other people
-  in a note.
+- **`/note` text:** the team news you type, with the Footballers it may name (Footballer ID,
+  name and club). It is sent as you wrote it, so don't put anything about yourself or other
+  people in a note.
 
 The bot adds no chat ID, FPL team ID, Member number, team name, league name or Rival's name to
 any prompt.
@@ -51,13 +55,14 @@ any prompt.
 - The database is [Neon](https://neon.tech) Postgres in the EU. The bot runs on
   [Railway](https://railway.com) in the EU.
 - Messages pass through Telegram, under Telegram's own privacy policy.
-- A nightly encrypted backup of the Member tables (Members, invites, Watch lists, Goals) is sent to
-  the owner's own Telegram chat. Only the owner holds the decryption key. The last 7 are kept.
+- A nightly encrypted backup of the Member tables (Members, invites, Watch lists, Goals, notes) is
+  sent to the owner's own Telegram chat. Only the owner holds the decryption key. The last 7 are kept.
 
 ## Deleting your data
 
 Send `/leave` to the bot. After one confirmation it immediately and permanently deletes your
-Member record, Goal, Followed leagues, Watch list, timezone, `/why` count and stored team data.
+Member record, Goal, Followed leagues, Watch list, notes, timezone, `/why` count and stored team
+data.
 Rival picks and weekly points kept only for your leagues are deleted once no other Member follows
 them.
 

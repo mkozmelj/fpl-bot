@@ -20,6 +20,7 @@ from fplbot.delivery.captain import Captain
 from fplbot.delivery.elite import EliteGaps
 from fplbot.delivery.member_flow import GoalChanged, MemberFlow, SettingsChanged, TeamLinked
 from fplbot.delivery.messages import Button, Incoming, Press, Reply
+from fplbot.delivery.notes import Notes
 from fplbot.delivery.rate_limit import AttemptLimiter
 from fplbot.delivery.rivals import RivalGaps
 from fplbot.delivery.rollover import OwnerRollover, SendReplies
@@ -60,6 +61,7 @@ class Conversation:
         captain: Captain,
         bench: Bench,
         why: Why,
+        notes: Notes,
         on_team_linked: TeamLinked,
         accuracy: Accuracy,
         on_settings_changed: SettingsChanged = lambda: None,
@@ -88,6 +90,7 @@ class Conversation:
             captain=captain,
             bench=bench,
             why=why,
+            notes=notes,
             on_team_linked=on_team_linked,
             on_settings_changed=on_settings_changed,
             on_goal_changed=on_goal_changed,
@@ -165,9 +168,10 @@ _REFUSALS: dict[Refusal, str] = {
 
 
 def _parse_command(text: str) -> tuple[str | None, str]:
-    """``"/start@SomeBot abc"`` -> ``("/start", "abc")``; plain text -> ``(None, text)``."""
+    """``"/start@SomeBot abc"`` -> ``("/start", "abc")``; plain text -> ``(None, text)``. The
+    argument may start on a new line, as a pasted ``/note`` often does."""
     text = text.strip()
     if not text.startswith("/"):
         return None, text
-    head, _, rest = text.partition(" ")
-    return head.split("@", 1)[0].lower(), rest.strip()
+    head, *rest = text.split(maxsplit=1)
+    return head.split("@", 1)[0].lower(), "".join(rest)

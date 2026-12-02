@@ -46,6 +46,7 @@ core/
                                  api.py (the boundary), live.py (the only module importing the
                                  Anthropic SDK), fake.py (tests), why.py (/why's prompt),
                                  scout.py (the Scout call: schema and reply checks),
+                                 note.py (/note's use of it),
                                  guard.py (the numbers guard), schema.py (strict JSON check)
     delivery/                    telegram.py (PTB wiring), conversation.py (text in, replies out),
                                  member_flow/ (Members' commands: flow.py routes to join,
@@ -54,6 +55,7 @@ core/
                                  bench advice share), captain.py (/captain), bench.py (/bench),
                                  mini_league.py (/captain for the Mini-league Goal),
                                  why.py (/why; why_data.py: all it may send Claude),
+                                 notes.py (/note),
                                  accuracy.py (the owner's /accuracy views; accuracy_data.py:
                                  deadline runs against what was scored),
                                  rate_limit.py,
@@ -81,7 +83,9 @@ core/
                                  "scout" job asking Claude about unread news, the deadline
                                  run's shadow and its scoring after gw_final; store/scout.py.
                                  Claude-derived overrides count only once
-                                 settings.CLAUDE_OVERRIDES_LIVE is turned on)
+                                 settings.CLAUDE_OVERRIDES_LIVE is turned on),
+                                 member_xp.py (a Member's /note overlay, worked out when
+                                 their advice is asked for; store/notes.py)
   tests/
     harness.py                   THE test seam (see below)
     conftest.py                  throwaway database + `bot` fixture

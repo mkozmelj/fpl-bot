@@ -4,9 +4,13 @@
 into the model's own ``XpTable``. Only the xP job writes runs; if it fails, the previous run
 stays current, so check that the table covers the Gameweek you advise on
 (``CurrentXp.covers``).
+
+Advice for a Member reads ``for_member`` or ``in_gameweek``: the same run, with the Footballers
+the Member's ``/note`` overlay changes replaced in the advised Gameweek (ticket 57).
 """
 
 from dataclasses import dataclass, fields, replace
+from typing import Protocol
 
 from fplbot.prediction.settings import DEFAULT_SETTINGS, MODEL_IN_USE
 from fplbot.prediction.xp_table import (
@@ -25,6 +29,8 @@ _COMPONENTS = tuple(f.name for f in fields(PointComponents))
 class CurrentXp:
     run: XpRunInfo
     table: XpTable  # of ``model``
+    # The Member's ``/note`` overlay: None, none to apply; False, it couldn't be applied.
+    notes_applied: bool | None = None
 
     @property
     def model(self) -> ModelName:
@@ -46,12 +52,29 @@ class NextXp:
 
     model: ModelName
     xp: dict[int, float]
+    notes_applied: bool | None = None  # as ``CurrentXp.notes_applied``
+
+
+@dataclass(frozen=True)
+class OwnXp:
+    """What a Member's notes change in one Gameweek: the Footballers, and the model's table
+    with the overlay applied (None: it couldn't be worked out)."""
+
+    footballers: frozenset[int]
+    table: XpTable | None
+
+
+class MemberOverlay(Protocol):
+    async def own_xp(
+        self, member_number: int, season: str, gameweek: int, model: ModelName
+    ) -> OwnXp | None: ...
 
 
 class XpReader:
     def __init__(self, store: XpStore, model_in_use: ModelName = MODEL_IN_USE) -> None:
         self._store = store
         self.model_in_use: ModelName = model_in_use
+        self.member_overlay: MemberOverlay | None = None  # set by the composition root
 
     async def current(self, season: str) -> CurrentXp | None:
         """The current run with the model in use's table; ``None`` before the first run."""
@@ -60,13 +83,30 @@ class XpReader:
             return None
         return CurrentXp(run, await self.table(run, self.model_in_use))
 
-    async def in_gameweek(self, season: str, gameweek: int | None) -> NextXp | None:
-        """The current run's xP in ``gameweek``; ``None`` without a Gameweek, before the first
-        run, or if the run doesn't cover it."""
+    async def for_member(self, member_number: int, season: str, gameweek: int) -> CurrentXp | None:
+        """``current``, with the Member's notes for ``gameweek`` applied to it."""
         current = await self.current(season)
-        if current is None or gameweek is None or not current.covers(gameweek):
+        if current is None or self.member_overlay is None or not current.covers(gameweek):
+            return current
+        own = await self.member_overlay.own_xp(member_number, season, gameweek, current.model)
+        if own is None:
+            return current
+        if own.table is None:
+            return replace(current, notes_applied=False)
+        table = _overlaid(current.table, own.table, own.footballers, gameweek)
+        return replace(current, table=table, notes_applied=True)
+
+    async def in_gameweek(
+        self, member_number: int, season: str, gameweek: int | None
+    ) -> NextXp | None:
+        """The Member's xP in ``gameweek``; ``None`` without a Gameweek, before the first run,
+        or if the current run doesn't cover it."""
+        if gameweek is None:
             return None
-        return NextXp(current.model, current.xp_in(gameweek))
+        current = await self.for_member(member_number, season, gameweek)
+        if current is None or not current.covers(gameweek):
+            return None
+        return NextXp(current.model, current.xp_in(gameweek), current.notes_applied)
 
     async def table(self, run: XpRunInfo, model: ModelName) -> XpTable:
         """``model``'s table of a stored run (values to single precision)."""
@@ -84,6 +124,20 @@ class XpReader:
             for f in footballers
         }
         return replace(table, decayed=decayed)
+
+
+def _overlaid(shared: XpTable, own: XpTable, footballers: frozenset[int], gameweek: int) -> XpTable:
+    """``shared`` with ``footballers``' rows of ``gameweek`` taken from ``own``."""
+    known = {r.footballer_id for r in shared.by_gameweek}
+    changed = footballers & known
+
+    def replaced(row: FixtureXp) -> bool:
+        return row.gameweek == gameweek and row.footballer_id in changed
+
+    rows = [r for r in shared.fixtures if not replaced(r)]
+    rows += [r for r in own.fixtures if replaced(r)]
+    table = assemble(shared.model, shared.gameweeks, known, rows, DEFAULT_SETTINGS.decay)
+    return replace(table, decayed=shared.decayed)
 
 
 def _fixture_xp(row: XpFixtureRow, model: ModelName) -> FixtureXp:

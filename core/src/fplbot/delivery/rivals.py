@@ -75,7 +75,7 @@ class RivalGaps:
         rivals = [picks[r.entry_id] for r in rows if r.entry_id in picks]
         if not rivals:
             return texts.rivals_no_picks(squad.gameweek)
-        next_xp = await self._next_xp(context)
+        next_xp = await self._next_xp(member, context)
         if next_xp is None:
             return texts.GAP_NO_XP
         you = _backing(squad)
@@ -85,6 +85,7 @@ class RivalGaps:
         lines = [
             texts.rivals_header(table.name, len(rivals), bool(everyone)),
             texts.rivals_weighted(next_xp.model),
+            *texts.notes_in_advice(next_xp.notes_applied),
             *_as_of(context),
             *_blocks(result, names, texts.RIVALS_YOU_BACK),
             "",
@@ -114,7 +115,7 @@ class RivalGaps:
         )
         if picks is None:
             return texts.rivals_no_picks(gameweek)
-        next_xp = await self._next_xp(context)
+        next_xp = await self._next_xp(member, context)
         if next_xp is None:
             return texts.GAP_NO_XP
         you, they = _backing(context.squad), _backing_of(picks)
@@ -123,6 +124,7 @@ class RivalGaps:
         lines = [
             texts.rivals_opponent_header(table.name, current.id, opponent.team_name),
             texts.rivals_weighted(next_xp.model),
+            *texts.notes_in_advice(next_xp.notes_applied),
             *_as_of(context),
             *_blocks(result, names, texts.RIVALS_OPPONENT_YOU_BACK),
             "",
@@ -134,9 +136,11 @@ class RivalGaps:
             lines.append(texts.RIVALS_OPPONENT_NOTHING_STANDS_OUT)
         return "\n".join(lines)
 
-    async def _next_xp(self, context: _Context) -> NextXp | None:
+    async def _next_xp(self, member: MemberRecord, context: _Context) -> NextXp | None:
         upcoming = context.deadlines.next
-        return await self._xp.in_gameweek(context.season, upcoming.id if upcoming else None)
+        return await self._xp.in_gameweek(
+            member.number, context.season, upcoming.id if upcoming else None
+        )
 
     async def _names(
         self, season: str, result: Gap, captains: Sequence[int | None]

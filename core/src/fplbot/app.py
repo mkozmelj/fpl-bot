@@ -25,6 +25,7 @@ from fplbot.delivery.captain import Captain
 from fplbot.delivery.conversation import Conversation
 from fplbot.delivery.elite import EliteGaps
 from fplbot.delivery.mini_league import MiniLeagueReader
+from fplbot.delivery.notes import Notes
 from fplbot.delivery.owner_alerts import OwnerAlerts
 from fplbot.delivery.owner_chat import TelegramOwnerChat
 from fplbot.delivery.rivals import RivalGaps
@@ -47,6 +48,7 @@ from fplbot.jobs.member_backup import (
     MEMBER_BACKUP_JOB,
     MemberBackup,
 )
+from fplbot.jobs.member_xp import NoteOverlay
 from fplbot.jobs.odds import OddsJob
 from fplbot.jobs.post_deadline import REFERENCE_JOB, PostDeadline
 from fplbot.jobs.price_alert import PriceAlerts
@@ -82,6 +84,7 @@ from fplbot.store.footballer_stats import FootballerStatsStore
 from fplbot.store.leagues import LeagueStore
 from fplbot.store.members import MemberStore
 from fplbot.store.migrate import schema_is_current
+from fplbot.store.notes import NoteStore
 from fplbot.store.owner_notices import OwnerNotices
 from fplbot.store.price_history import PriceHistoryStore
 from fplbot.store.priors import PriorStore
@@ -239,6 +242,16 @@ class FplBotApp:
             ),
         )
         bench = Bench(basis=self.advice_basis)
+        # Members' own team news (ticket 57); ``NoteOverlay`` below applies it to their advice.
+        self.note_store = NoteStore(self.engine)
+        notes = Notes(
+            clock=self.clock,
+            claude=self.claude,
+            store=self.note_store,
+            fpl=self.fpl.with_priority(Priority.INTERACTIVE),
+            reference=self.reference,
+            live=claude_overrides_live,
+        )
 
         builder = Application.builder().token(config.telegram_bot_token)
         if telegram_request is not None:
@@ -275,6 +288,7 @@ class FplBotApp:
                     usage=self.claude_usage,
                     reference=self.reference,
                 ),
+                notes=notes,
                 on_team_linked=on_team_linked,
                 accuracy=Accuracy(
                     clock=self.clock,
@@ -424,6 +438,13 @@ class FplBotApp:
         )
         # Scout overrides applied by every xP run, and the shadow comparison (ticket 54).
         self.scout = Scout(self.scout_store, claude_live=claude_overrides_live)
+        # Advice reads a Member's notes on top of the shared run (ticket 57).
+        self.xp_reader.member_overlay = NoteOverlay(
+            notes=self.note_store,
+            scout=self.scout,
+            snapshots=self.snapshots,
+            fpl=self.fpl.with_priority(Priority.INTERACTIVE),
+        )
         # Claude's reading of the news the regex can't, inside each deadline run (ticket 56).
         self.leftover_scout = LeftoverScout(
             clock=self.clock,

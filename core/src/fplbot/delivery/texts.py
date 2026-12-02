@@ -117,8 +117,8 @@ CANCELLED = "Okay, cancelled."
 TIME_FORMAT = "Use 24-hour time, like /time 19:30."
 
 ASK_LEAVE = (
-    "This deletes everything I store about you: your team ID, Goal, Watch list, timezone and "
-    "chat ID. Your invite code cannot be reused. Continue?"
+    "This deletes everything I store about you: your team ID, Goal, Watch list, notes, "
+    "timezone and chat ID. Your invite code cannot be reused. Continue?"
 )
 LEAVE_YES = "Delete my data"
 LEAVE_NO = "Keep me"
@@ -133,6 +133,9 @@ COMMANDS: list[tuple[str, str]] = [
     ("/why captain", "the captain advice with a short explanation"),
     ("/why bench", "the same for the bench"),
     ("/why gap", "the same for the Gap with the top 10k"),
+    ("/note <text>", "team news you've seen, for your advice only"),
+    ("/note", "show your notes"),
+    ("/note clear", "remove your notes"),
     ("/league", "your league table"),
     ("/rivals", "where your Squad differs from your nearest Rivals"),
     ("/rivals all", ""),
@@ -570,6 +573,90 @@ def bench_short(starters: Sequence[tuple[str, int]], covered: int) -> str:
 # --- /why (ticket 55). A reply never says that, or why, there is no explanation. ---
 
 WHY_USAGE = "Use /why captain, /why bench or /why gap. /why alone explains the captain."
+
+
+# --- Member notes (ticket 57) ---
+
+NOTE_NOT_AVAILABLE = "Notes aren't available on this bot."
+NOTE_NO_FOOTBALLER = (
+    "I couldn't find a Footballer's name in that note. Name who it's about, as FPL spells him, "
+    "and send it again."
+)
+NOTE_NOT_NOW = "I can't read notes right now. Try again later."
+NOTE_TESTING = "Recorded for testing: notes don't change your advice yet."
+NOTE_NO_CHANGE = "I read no change to anyone's minutes from it."
+
+
+def note_too_long(length: int, limit: int) -> str:
+    return f"That note is {length} characters; the limit is {limit}. Shorten it and send it again."
+
+
+def notes_used_up(limit: int, gameweek: int) -> str:
+    return f"You've used your {limit} notes for GW{gameweek}. You can add more after its deadline."
+
+
+def note_unreadable(used: int, limit: int) -> str:
+    return (
+        "I couldn't read that note, so nothing from it is stored. "
+        f"({used} of {limit} used this Gameweek.)"
+    )
+
+
+def note_added(gameweek: int, used: int, limit: int) -> str:
+    return f"Noted for GW{gameweek} ({used} of {limit} used this Gameweek)."
+
+
+def notes_header(gameweek: int) -> str:
+    return f"Your notes for GW{gameweek}:"
+
+
+def notes_none(gameweek: int, length_limit: int) -> str:
+    return (
+        f"You have no notes for GW{gameweek}. Send /note followed by team news that names a "
+        f"Footballer (at most {length_limit} characters)."
+    )
+
+
+def notes_cleared(gameweek: int, used: int, limit: int) -> str:
+    return (
+        f"Removed your notes for GW{gameweek}. {used} of {limit} used this Gameweek: clearing "
+        "doesn't give any back."
+    )
+
+
+def note_change(name: str, start_points: int, minutes: int, confidence: str) -> str:
+    """What Claude read for one Footballer: percentage points on his chance to start, and
+    minutes if he starts."""
+    changes: list[str] = []
+    if start_points:
+        changes.append(f"chance to start {_change(start_points)} points")
+    if minutes:
+        changes.append(f"minutes if he starts {_change(minutes)}")
+    return f"{name}: {', '.join(changes)} ({confidence} confidence)"
+
+
+def _change(value: int) -> str:
+    return f"{value:+d}".replace("-", "−")
+
+
+def notes_more_changes(count: int) -> str:
+    return f"and {count} more"
+
+
+def notes_live(gameweek: int, local_deadline: str) -> str:
+    return (
+        "Your notes change your advice only (/captain, /bench, /gap, /rivals), until the "
+        f"GW{gameweek} deadline ({local_deadline} your time)."
+    )
+
+
+def notes_in_advice(applied: bool | None) -> list[str]:
+    """The line advice adds about the Member's own notes; none without any to apply."""
+    if applied is None:
+        return []
+    if applied:
+        return ["Includes your /note team news (your advice only)."]
+    return ["I couldn't apply your /note team news just now, so this is without it."]
 
 
 # --- Watch list (ticket 29; wording from the ticket 14 prototype) ---

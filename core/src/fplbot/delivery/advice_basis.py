@@ -1,5 +1,6 @@
 """What captain and bench advice stand on (tickets 51-53): the Member's Squad at the last
-deadline, the current xP table of the model in use, and the header both commands open with.
+deadline, the current xP table of the model in use (with their ``/note`` overlay), and the
+header both commands open with.
 
 If the last deadline's Squad was a Free Hit, the Squad before it is used: that is the one the
 team goes back to. ``AdviceBasisReader.read`` returns the basis, or the reply to send when there
@@ -7,6 +8,7 @@ is nothing to advise on yet.
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from fplbot.advice.outlook import Outlook, outlooks
@@ -51,11 +53,17 @@ class AdviceBasis:
         lines = [texts.advice_header(title, self.gameweek, self.squad.gameweek, self.xp.model)]
         if self.free_hit is not None:
             lines.append(texts.advice_free_hit(self.free_hit, self.squad.gameweek))
-        zone = ZoneInfo(self.timezone) if self.timezone else UK_ZONE
-        local = self.upcoming.deadline.astimezone(zone).strftime("%a %d %b %H:%M")
+        local = local_deadline(self.upcoming.deadline, self.timezone)
         since = max(self.squad.gameweek, self.free_hit or 0)
         lines.append(texts.picks_hidden(self.gameweek, local, since))
+        lines += texts.notes_in_advice(self.xp.notes_applied)
         return lines
+
+
+def local_deadline(deadline: datetime, timezone: str | None) -> str:
+    """A deadline as a Member reads it, e.g. "Sat 21 Nov 11:00"."""
+    zone = ZoneInfo(timezone) if timezone else UK_ZONE
+    return deadline.astimezone(zone).strftime("%a %d %b %H:%M")
 
 
 class AdviceBasisReader:
@@ -82,7 +90,7 @@ class AdviceBasisReader:
             squad = await self._squads.latest_squad(member.number, season, squad.gameweek - 1)
         if squad is None:
             return texts.advice_no_squad(deadlines.last.id, free_hit)
-        xp = await self._xp.current(season)
+        xp = await self._xp.for_member(member.number, season, deadlines.next.id)
         if xp is None or not xp.covers(deadlines.next.id):
             return texts.advice_no_xp(deadlines.next.id)
         return AdviceBasis(
