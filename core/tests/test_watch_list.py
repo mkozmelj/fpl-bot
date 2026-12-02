@@ -135,6 +135,30 @@ async def test_names_match_whatever_case_accents_or_part_of_the_name_is_typed(
     assert by_part.startswith("Added Varenne (NOR, MID) at £13.2m.")
 
 
+async def test_letters_accents_cannot_be_stripped_from_match_their_plain_spelling(
+    bot: BotHarness,
+) -> None:
+    bot.fpl.respond(
+        "bootstrap-static/",
+        bootstrap(
+            [
+                (17, "Martin", "Ødegaard", "Ødegaard", 3, 1, 82),
+                (18, "Rasmus", "Højlund", "Højlund", 4, 2, 70),
+                (19, "Łukasz", "Đorđević", "Łukasz", 1, 2, 45),
+            ]
+        ),
+    )
+    alice = await bot.active_member(user_id=2001, team_id=1001)
+
+    for typed, added in (
+        ("Odegaard", "Ødegaard"),
+        ("hojlund", "Højlund"),
+        ("lukasz dordevic", "Łukasz"),
+    ):
+        await alice.send(f"/watch add {typed}")
+        assert alice.last_reply.startswith(f"Added {added} ("), typed
+
+
 async def test_a_stale_pick_button_changes_nothing(bot: BotHarness) -> None:
     alice = await member(bot)
     await alice.send("/watch add aurelio")
