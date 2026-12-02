@@ -729,6 +729,8 @@ async def running_bot(
         telegram_request=telegram,
         heartbeat_pinger=heartbeat,
         elite_design=elite_design,
+        model_in_use=BotHarness.model_in_use,
+        claude_overrides_live=BotHarness.claude_overrides_live,
         claude_api=claude,
     )
     harness = BotHarness(
