@@ -111,7 +111,7 @@ Only `delivery` knows about chats.
 | `/bench` | starting XI, bench order with P(needed), warning for an uncovered likely blank |
 | `/rivals [all]`, `/gap [100k] [captain]` | the Rival gap and the Elite gap, weighted by next-Gameweek xP |
 | `/why [captain\|bench\|gap]` | that advice plus Claude's paragraph (5 a day; else the advice alone) |
-| `/note <text>`, `/note`, `/note clear` | record, list or remove a Member's own team news (needs the Claude key) |
+| `/note <text>`, `/note`, `/note clear` | record, list or remove a Member's own team news (needs the Claude key; `clear` always works) |
 | `/watch`, `/goal`, `/time`, `/tz`, `/settings`, `/leave` | Watch list, settings and leaving |
 
 Owner only: `/invite`, `/status`, `/rollover` and `/accuracy price|xp|captain|scout` (plain

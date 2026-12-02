@@ -2,12 +2,15 @@
 
 ``/note <text>`` sends the text and the Footballers it may name to Claude (``explain/note.py``)
 and stores what comes back as the Member's overlay for the next deadline's Gameweek, when it
-expires. ``/note`` lists the notes, ``/note clear`` removes them. A note sent to Claude uses up
-one of ``NOTES_PER_GAMEWEEK`` whatever comes of it, so clearing gives none back.
+expires. ``/note`` lists the notes. A note sent to Claude uses up one of ``NOTES_PER_GAMEWEEK``
+whatever comes of it, so clearing gives none back.
+
+``/note clear`` removes the Member's note text and overlay. It needs neither a key nor FPL, and
+is not paused while a new season waits: removing his text always works (``PRIVACY.md``).
 
 Notes are Claude-derived: until ``claude_overrides_live`` they change no advice, and the reply
-says so. Applying them is ``jobs/member_xp.py``. Without an API key there are no notes. The text
-is never logged.
+says so. Applying them is ``jobs/member_xp.py``. Without an API key no note can be added or
+listed. The text is never logged.
 """
 
 import logging
@@ -55,6 +58,9 @@ class Notes:
         self._live = live
 
     async def reply(self, member: MemberRecord, argument: str) -> str:
+        # Before anything that needs Claude or FPL: removing his text always works (PRIVACY.md).
+        if argument.lower() == "clear":
+            return await self._clear(member)
         if not self._claude.configured:
             return texts.NOTE_NOT_AVAILABLE
         await self._reference.ensure_loaded(self._fpl)
@@ -67,8 +73,6 @@ class Notes:
         await self._store.drop_before(season, upcoming.id)
         if not argument:
             return await self._list(member, season, upcoming)
-        if argument.lower() == "clear":
-            return await self._clear(member, season, upcoming.id)
         return await self._add(member, season, upcoming, argument)
 
     async def _add(
@@ -139,11 +143,17 @@ class Notes:
         lines.append(_live(member, upcoming) if self._live else texts.NOTE_TESTING)
         return "\n".join(lines)
 
-    async def _clear(self, member: MemberRecord, season: str, gameweek: int) -> str:
-        await self._store.clear(member.number, season, gameweek)
-        used = await self._store.used(member.number, season, gameweek)
+    async def _clear(self, member: MemberRecord) -> str:
+        await self._store.clear(member.number)
         log.info("member %d cleared their notes", member.number)
-        return texts.notes_cleared(gameweek, used, NOTES_PER_GAMEWEEK)
+        if not self._claude.configured:
+            return f"{texts.NOTES_REMOVED} {texts.NOTE_NOT_AVAILABLE}"
+        now = self._clock.now()
+        upcoming = (await self._reference.deadlines(now)).next
+        if upcoming is None:
+            return texts.NOTES_REMOVED
+        used = await self._store.used(member.number, season_of(now), upcoming.id)
+        return texts.notes_cleared(upcoming.id, used, NOTES_PER_GAMEWEEK)
 
 
 def _shown(change: NoteChange) -> tuple[int, int]:

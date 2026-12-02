@@ -114,16 +114,16 @@ class NoteStore:
                 )
         return [Note(body, tuple(changes[note_id])) for note_id, body in bodies.items()]
 
-    async def clear(self, member_number: int, season: str, gameweek: int) -> None:
-        """Remove the Member's notes of ``gameweek`` and their overlay. They stay counted."""
-        own = _of(member_number, season, gameweek)
+    async def clear(self, member_number: int) -> None:
+        """Remove the text and overlay of every note of the Member's. They stay counted."""
+        own = MemberNote.member_id == member_number
         async with self._sessions.begin() as session:
             await session.execute(
                 delete(MemberNoteOverride).where(
-                    MemberNoteOverride.note_id.in_(select(MemberNote.id).where(*own))
+                    MemberNoteOverride.note_id.in_(select(MemberNote.id).where(own))
                 )
             )
-            await session.execute(update(MemberNote).where(*own).values(body=None))
+            await session.execute(update(MemberNote).where(own).values(body=None))
 
 
 def _of(member_number: int, season: str, gameweek: int) -> tuple[ColumnElement[bool], ...]:

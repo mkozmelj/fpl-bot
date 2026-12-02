@@ -578,6 +578,7 @@ WHY_USAGE = "Use /why captain, /why bench or /why gap. /why alone explains the c
 # --- Member notes (ticket 57) ---
 
 NOTE_NOT_AVAILABLE = "Notes aren't available on this bot."
+NOTES_REMOVED = "Removed any note text you had stored."
 NOTE_NO_FOOTBALLER = (
     "I couldn't find a Footballer's name in that note. Name who it's about, as FPL spells him, "
     "and send it again."

@@ -154,7 +154,7 @@ class MemberFlow:
             if member.joining and command not in _SETUP_COMMANDS:
                 turn.say(texts.FINISH_SETUP_FIRST)
                 await self._join.advance(turn)
-            elif command in PAUSED_WHILE_NEW_SEASON_WAITS and self._new_season_waiting():
+            elif _paused(command, text) and self._new_season_waiting():
                 turn.say(texts.NEW_SEASON_PAUSED)
             else:
                 await self._commands.get(command, self._unknown_command)(turn, text)
@@ -207,6 +207,13 @@ class MemberFlow:
 
     async def _unknown_command(self, turn: Turn, argument: str) -> None:
         turn.say(texts.UNKNOWN_COMMAND)
+
+
+def _paused(command: str, argument: str) -> bool:
+    """Whether the command waits while a new season does. Removing note text never waits."""
+    if command == "/note" and argument.lower() == "clear":
+        return False
+    return command in PAUSED_WHILE_NEW_SEASON_WAITS
 
 
 def _merge[K, V](into: dict[K, V], part: Mapping[K, V]) -> None:
