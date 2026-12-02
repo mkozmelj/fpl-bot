@@ -148,6 +148,8 @@ class AdviceSettings:
     sigma_full_gameweeks: int = 8
     # Behind in a Mini-league: a differential captain within this share of the top xP.
     differential_allowance: float = 0.10
+    # A starter or sub less likely than this to start is likely to blank (/bench's warning).
+    blank_start_probability: float = 0.5
 
 
 DEFAULT_ADVICE_SETTINGS = AdviceSettings()

@@ -82,6 +82,7 @@ def test_report_shows_the_captain_and_bench_settings_around_their_defaults(repor
     for setting, default, neighbours in (
         ("tie_band", "0.30", ("0.20", "0.40")),
         ("vice_start_probability_floor", "0.85", ("0.80", "0.90")),
+        ("blank_start_probability", "0.50", ("0.40", "0.60")),
         ("differential_allowance", "0.10", ("0.05", "0.15")),
         ("sigma_prior", "15.00", ("12.50", "17.50")),
     ):

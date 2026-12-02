@@ -1,5 +1,5 @@
-"""Advice commands that only read: ``/squad``, ``/league``, ``/rivals``, ``/gap`` and
-``/captain``. They are paused while a new season waits for the owner's ``/rollover``
+"""Advice commands that only read: ``/squad``, ``/league``, ``/rivals``, ``/gap``, ``/captain``
+and ``/bench``. They are paused while a new season waits for the owner's ``/rollover``
 (``flow.py``)."""
 
 from zoneinfo import ZoneInfo
@@ -8,6 +8,7 @@ from fplbot.advice.league_table import league_view
 from fplbot.advice.rivals import goal_table, opponent_gameweek
 from fplbot.clock import UK_ZONE, Clock
 from fplbot.delivery import texts
+from fplbot.delivery.bench import Bench
 from fplbot.delivery.captain import Captain
 from fplbot.delivery.elite import EliteGaps
 from fplbot.delivery.member_flow.turn import Handlers, Turn
@@ -31,6 +32,7 @@ class AdviceViews:
         rival_gaps: RivalGaps,
         elite_gaps: EliteGaps,
         captain: Captain,
+        bench: Bench,
     ) -> None:
         self._fpl = fpl
         self._clock = clock
@@ -40,6 +42,7 @@ class AdviceViews:
         self._rival_gaps = rival_gaps
         self._elite_gaps = elite_gaps
         self._captain_advice = captain
+        self._bench_advice = bench
 
     def handlers(self) -> Handlers:
         return Handlers(
@@ -49,6 +52,7 @@ class AdviceViews:
                 "/rivals": self._rivals,
                 "/gap": self._gap,
                 "/captain": self._captain,
+                "/bench": self._bench,
             }
         )
 
@@ -94,6 +98,9 @@ class AdviceViews:
 
     async def _captain(self, turn: Turn, argument: str) -> None:
         turn.say(await self._captain_advice.reply(turn.member))
+
+    async def _bench(self, turn: Turn, argument: str) -> None:
+        turn.say(await self._bench_advice.reply(turn.member))
 
 
 def _league_text(table: LeagueTable, team_id: int) -> str:
