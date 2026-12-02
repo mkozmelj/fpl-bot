@@ -53,13 +53,13 @@ from fplbot.jobs.rival_history import RivalHistory
 from fplbot.jobs.rival_picks import RivalPicks
 from fplbot.jobs.runner import JobRunner
 from fplbot.jobs.scheduler import Scheduler, daily
-from fplbot.jobs.scout import Scout, ShadowScoring
+from fplbot.jobs.scout import SCOUT_JOB, LeftoverScout, Scout, ShadowScoring
 from fplbot.jobs.storage_check import (
     STORAGE_CHECK_AT,
     STORAGE_CHECK_JOB,
     StorageCheck,
 )
-from fplbot.jobs.xp import XP_JOB, XpJob
+from fplbot.jobs.xp import JUST_FETCHED, XP_JOB, XpJob
 from fplbot.jobs.xp_snapshot import SnapshotBuilder
 from fplbot.prediction.settings import CLAUDE_OVERRIDES_LIVE, MODEL_IN_USE
 from fplbot.prediction.xp_table import ModelName
@@ -157,6 +157,7 @@ class FplBotApp:
             next_xp_runs=lambda now: self.xp.next_runs(now),
             claude=self.claude,
             claude_usage=self.claude_usage,
+            scout_runs=lambda season: self.scout_store.latest_run(season),
         )
         self.members = MemberStore(self.engine)
 
@@ -408,6 +409,22 @@ class FplBotApp:
         # Scout overrides applied by every xP run, and the shadow comparison (ticket 54).
         self.scout_store = ScoutStore(self.engine)
         self.scout = Scout(self.scout_store, claude_live=claude_overrides_live)
+        # Claude's reading of the news the regex can't, inside each deadline run (ticket 56).
+        self.leftover_scout = LeftoverScout(
+            clock=self.clock,
+            claude=self.claude,
+            scout=self.scout,
+            store=self.scout_store,
+            snapshots=self.snapshots,
+            reference=self.reference,
+            news=self.price_history,
+            completions=self.completions,
+        )
+
+        async def run_scout(gameweek: int) -> bool:
+            job = self.leftover_scout.job(gameweek, max_age=JUST_FETCHED)
+            return await self.jobs.run(SCOUT_JOB, job, Priority.ROUTINE)
+
         self.xp = XpJob(
             clock=self.clock,
             snapshots=self.snapshots,
@@ -416,6 +433,7 @@ class FplBotApp:
             completions=self.completions,
             odds=self.odds,
             scout=self.scout,
+            run_scout=run_scout,
             model_in_use=model_in_use,
         )
         self.scheduler.add(self.xp.plan)

@@ -4,6 +4,7 @@ predictions, never Member data, and kept across seasons.
 - ``scout_overrides``: per season, Gameweek, Footballer and source, the override as stored (the
   fields of ``prediction.snapshot.Override``, plus Claude's confidence). A Gameweek's rows stop
   changing once its deadline has passed.
+- ``scout_runs``: per season and Gameweek, the counts of the "scout" job (ticket 56).
 - ``scout_shadow``: per season, Gameweek and Footballer some override moved, the deadline run's
   xMins and xP three ways, and (once the Gameweek is final) what he actually played and scored.
 """
@@ -14,9 +15,10 @@ from datetime import datetime
 from typing import Any, Literal
 
 from sqlalchemy import delete, exists, func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
-from fplbot.store.schema import FootballerGameweekStats, ScoutOverride, ScoutShadow
+from fplbot.store.schema import FootballerGameweekStats, ScoutOverride, ScoutRun, ScoutShadow
 
 type ScoutSource = Literal["regex", "claude"]
 
@@ -31,6 +33,13 @@ class ScoutOverrideRow:
     start_probability_change: float | None = None
     minutes_change: float | None = None
     confidence: str | None = None  # Claude's "low", "medium" or "high"; None for the regex
+
+
+@dataclass(frozen=True)
+class ScoutRunInfo:
+    gameweek: int
+    leftovers: int  # changed news lines the regex could not read
+    overrides: int  # Claude overrides stored for them
 
 
 @dataclass(frozen=True)
@@ -93,6 +102,26 @@ class ScoutStore:
                 statement.order_by(ScoutOverride.gameweek, ScoutOverride.footballer_id)
             )
             return [_row(ScoutOverrideRow, row) for row in rows]
+
+    async def save_run(self, season: str, gameweek: int, leftovers: int, overrides: int) -> None:
+        counts = {"leftovers": leftovers, "overrides": overrides}
+        async with self._sessions.begin() as session:
+            await session.execute(
+                upsert(ScoutRun)
+                .values(season=season, gameweek=gameweek, **counts)
+                .on_conflict_do_update(index_elements=["season", "gameweek"], set_=counts)
+            )
+
+    async def latest_run(self, season: str) -> ScoutRunInfo | None:
+        """The "scout" job's counts for the latest Gameweek of ``season`` it ran for."""
+        async with self._sessions() as session:
+            row = await session.scalar(
+                select(ScoutRun)
+                .where(ScoutRun.season == season)
+                .order_by(ScoutRun.gameweek.desc())
+                .limit(1)
+            )
+            return None if row is None else _row(ScoutRunInfo, row)
 
     async def replace_shadow(
         self, season: str, gameweek: int, rows: Sequence[ScoutShadowRow]

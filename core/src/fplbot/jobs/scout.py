@@ -1,9 +1,15 @@
-"""Scout overrides around the xP job (ticket 54): which overrides advice gets, and the shadow
-comparison that decides whether Claude-derived ones may ever count.
+"""Scout overrides around the xP job (tickets 54 and 56): which overrides advice gets, the
+Claude reading of what the regex could not, and the shadow comparison that decides whether
+Claude-derived overrides may ever count.
 
 Every xP run reads FPL's news with the regex (``prediction/scout.py``), applies it and stores it
-(source ``regex``). Claude-derived overrides (source ``claude``, stored by ticket 56) are applied
-only while ``claude_live`` (``settings.CLAUDE_OVERRIDES_LIVE``) is on.
+(source ``regex``). Claude-derived overrides (source ``claude``) are applied only while
+``claude_live`` (``settings.CLAUDE_OVERRIDES_LIVE``) is on.
+
+The deadline -90 xP run first runs the "scout" job (``LeftoverScout``), once per Gameweek: the
+news lines the regex could not read whose text changed since the previous deadline go to Claude
+in one call (``explain/scout.py``), and its answer becomes that Gameweek's Claude overrides.
+With no such lines Claude is not called; with no answer (no key included) there are none.
 
 The deadline -90 run also stores the **shadow** of its Gameweek: xMins and xP with no overrides,
 with the regex, and with the regex and Claude, whatever the setting, for each Footballer where
@@ -15,26 +21,37 @@ import logging
 import math
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fplbot.clock import Clock
+from fplbot.explain import scout as claude_scout
+from fplbot.explain.claude import Claude
 from fplbot.jobs.gameweek_final import GW_FINAL_COMPLETION
-from fplbot.jobs.runner import Job
+from fplbot.jobs.runner import Job, waiting_while_updating
 from fplbot.jobs.scheduler import PlannedRun
+from fplbot.jobs.xp_snapshot import SnapshotBuilder
 from fplbot.prediction.baseline import baseline_xp
-from fplbot.prediction.scout import ScoutReading, read_news
+from fplbot.prediction.scout import Leftover, ScoutReading, read_news
 from fplbot.prediction.settings import DEFAULT_SETTINGS
 from fplbot.prediction.snapshot import Override, Snapshot
 from fplbot.prediction.xp_model import core_xp, horizon
 from fplbot.prediction.xp_table import ModelName
-from fplbot.sources.fpl import FplSource
+from fplbot.sources.fpl import BOOTSTRAP_MAX_AGE, FplSource
 from fplbot.store.completions import CompletionStore, gameweek_period
+from fplbot.store.price_history import PriceHistoryStore
+from fplbot.store.reference import ReferenceStore
 from fplbot.store.scout import ScoutOverrideRow, ScoutShadowRow, ScoutStore
 from fplbot.store.seasons import season_of
 
 log = logging.getLogger(__name__)
 
-SHADOW_JOB = "scout-shadow"  # the name the owner sees
+SCOUT_JOB = "scout"  # the name the owner sees, and the completion rows' job
+SHADOW_JOB = "scout-shadow"
+
+TASK = (
+    "Task: each entry of the data is FPL's own news line about one Footballer. Say how each "
+    "line changes the Footballer's chances for his club's next match."
+)
 
 
 @dataclass(frozen=True)
@@ -133,6 +150,93 @@ def shadow_rows(
             and _same(none[footballer], with_claude[footballer])
         )
     ]
+
+
+class LeftoverScout:
+    """The "scout" job: Claude's reading of one Gameweek's changed leftovers, once."""
+
+    def __init__(
+        self,
+        *,
+        clock: Clock,
+        claude: Claude,
+        scout: Scout,
+        store: ScoutStore,
+        snapshots: SnapshotBuilder,
+        reference: ReferenceStore,
+        news: PriceHistoryStore,
+        completions: CompletionStore,
+    ) -> None:
+        self._clock = clock
+        self._claude = claude
+        self._scout = scout
+        self._store = store
+        self._snapshots = snapshots
+        self._reference = reference
+        self._news = news
+        self._completions = completions
+
+    def job(self, gameweek: int, *, max_age: timedelta = BOOTSTRAP_MAX_AGE) -> Job:
+        """Read ``gameweek``'s leftovers from a ``bootstrap-static`` no older than ``max_age``;
+        does nothing once its deadline has passed or the job has completed for it."""
+
+        async def job(fpl: FplSource) -> None:
+            now = self._clock.now()
+            season = season_of(now)
+            period = gameweek_period(gameweek)
+            if await self._completions.done(SCOUT_JOB, season, period):
+                return
+            upcoming = (await self._reference.deadlines(now)).next
+            if upcoming is None or upcoming.id != gameweek:
+                return
+            snapshot = await self._snapshots.build(fpl, season, gameweek, max_age=max_age)
+            leftovers = await self._changed(season, gameweek, read_news(snapshot).leftovers)
+            suggestions = await self._ask(fpl, leftovers) if leftovers else []
+            await self._scout.save_claude(
+                season, gameweek, [(s.override, s.confidence) for s in suggestions]
+            )
+            await self._store.save_run(season, gameweek, len(leftovers), len(suggestions))
+            await self._completions.record(SCOUT_JOB, season, period, self._clock.now())
+            log.info(
+                "scout for gameweek %d: %d leftovers, %d claude overrides",
+                gameweek,
+                len(leftovers),
+                len(suggestions),
+            )
+
+        return waiting_while_updating(job, self._clock)
+
+    async def _changed(
+        self, season: str, gameweek: int, leftovers: Sequence[Leftover]
+    ) -> list[Leftover]:
+        """The ``leftovers`` whose news text differs from what the news log showed at the
+        deadline before ``gameweek``'s (all of them if there is none, or no row that old)."""
+        before = [g.deadline for g in await self._reference.gameweeks(season) if g.id < gameweek]
+        if not before:
+            return list(leftovers)
+        then = await self._news.news_at(season, max(before))
+        return [x for x in leftovers if then.get(x.footballer_id, "").strip() != x.news]
+
+    async def _ask(
+        self, fpl: FplSource, leftovers: Sequence[Leftover]
+    ) -> list[claude_scout.Suggestion]:
+        """Claude's overrides for ``leftovers``; none when there is nothing usable."""
+        reference = await fpl.reference()  # the copy the snapshot was just built from
+        footballers = {f.id: f for f in reference.footballers}
+        clubs = {c.id: c.name for c in reference.clubs}
+        lines = [
+            {
+                "footballer_id": x.footballer_id,
+                "name": footballers[x.footballer_id].web_name,
+                "club": clubs.get(footballers[x.footballer_id].club_id, "?"),
+                "news": x.news,
+            }
+            for x in leftovers
+        ]
+        suggestions = await claude_scout.ask(
+            self._claude, TASK, {"news": lines}, footballers={x.footballer_id for x in leftovers}
+        )
+        return suggestions or []
 
 
 class ShadowScoring:

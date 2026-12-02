@@ -57,6 +57,7 @@ from fplbot.store.schema import (
     RivalGameweek,
     RivalPick,
     ScoutOverride,
+    ScoutRun,
     ScoutShadow,
     Season,
     TeamRating,
@@ -156,6 +157,7 @@ KEPT_AT_ROLLOVER: tuple[type[Base], ...] = (
     XpFootballer,
     XpFixture,
     ScoutOverride,
+    ScoutRun,
     ScoutShadow,
     ClaudeMonth,
 )
