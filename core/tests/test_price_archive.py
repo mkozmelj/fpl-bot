@@ -205,7 +205,8 @@ async def test_the_news_log_gains_a_row_only_when_news_or_status_changes(
     [change] = later[16:]  # six more reads from 19:00 to 23:45, one change
     assert first_time(change) == "Thu 19:00"
     assert ", 208, " in change
-    assert change.endswith("'d', 'Hamstring injury - 75% chance of playing')")
+    # Then the chances of playing (ticket 45): this bootstrap gives none.
+    assert change.endswith("'d', 'Hamstring injury - 75% chance of playing', None, None)")
 
 
 async def test_accuracy_shows_hit_rates_per_code_for_tonight_and_tomorrow(

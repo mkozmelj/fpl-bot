@@ -1,0 +1,35 @@
+{
+ "fixtures": [],
+ "history": [],
+ "history_past": [
+  {
+   "season_name": "2023/24",
+   "element_code": 90212,
+   "start_cost": 90,
+   "end_cost": 92,
+   "total_points": 207,
+   "minutes": 3100,
+   "goals_scored": 22,
+   "assists": 4,
+   "clean_sheets": 9,
+   "goals_conceded": 40,
+   "own_goals": 0,
+   "penalties_saved": 0,
+   "penalties_missed": 0,
+   "yellow_cards": 3,
+   "red_cards": 0,
+   "saves": 0,
+   "bonus": 25,
+   "bps": 640,
+   "influence": "820.0",
+   "creativity": "301.5",
+   "threat": "1410.0",
+   "ict_index": "253.1",
+   "starts": 35,
+   "expected_goals": "19.90",
+   "expected_assists": "3.75",
+   "expected_goal_involvements": "23.65",
+   "expected_goals_conceded": "41.02"
+  }
+ ]
+}

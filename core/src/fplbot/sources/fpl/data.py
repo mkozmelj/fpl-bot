@@ -63,6 +63,11 @@ class FplClub:
 
 @dataclass(frozen=True)
 class FplFootballer:
+    """A Footballer in ``bootstrap-static``. Only the reference fields up to ``now_cost`` and
+    ``code`` are stored (``footballers``); the rest is the xP model's snapshot of FPL's view
+    (ticket 45), read from the in-memory ``bootstrap-static`` at each run and never stored.
+    Fields FPL leaves out are ``None``, never 0."""
+
     id: int  # FPL element id: only meaningful within one season
     web_name: str  # FPL's short display name
     first_name: str
@@ -71,6 +76,17 @@ class FplFootballer:
     club: str  # the club's short name, e.g. "ARS" ("?" if FPL lists no such club)
     position: Position
     now_cost: int  # tenths of a million: 55 is £5.5m
+    # FPL's stable Footballer code: the same across seasons, unlike ``id``.
+    code: int | None = None
+    status: str = "a"  # FPL's availability flag: a, d, i, s, u or n
+    # FPL's percentages (0-100); None when FPL gives none (usually: no doubt about him).
+    chance_of_playing_this_round: int | None = None
+    chance_of_playing_next_round: int | None = None
+    ep_next: float | None = None  # FPL's own expected points for the next Gameweek
+    # Set-piece order within his club: 1 is first choice; None when he is not on the list.
+    penalties_order: int | None = None
+    direct_freekicks_order: int | None = None
+    corners_and_indirect_freekicks_order: int | None = None
 
     @property
     def full_name(self) -> str:
@@ -179,7 +195,8 @@ class FplH2hMatch:
 @dataclass(frozen=True)
 class FplLiveFootballer:
     """A Footballer's totals over a Gameweek's fixtures (``event/{gw}/live/``). Expected
-    figures are FPL's decimal strings parsed to floats; fields FPL leaves out are ``None``."""
+    figures are FPL's decimal strings parsed to floats; fields FPL leaves out are ``None``.
+    ``defensive_contribution`` is FPL's count of CBIT/CBIRT actions (2025/26 on), not points."""
 
     footballer_id: int
     total_points: int
@@ -195,3 +212,43 @@ class FplLiveFootballer:
     expected_goals: float | None
     expected_assists: float | None
     expected_goals_conceded: float | None
+    defensive_contribution: int | None = None
+    yellow_cards: int | None = None
+    red_cards: int | None = None
+    own_goals: int | None = None
+    penalties_missed: int | None = None
+    penalties_saved: int | None = None
+
+
+# --- Prior-season totals (ticket 45) ---------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FplPastSeason:
+    """A Footballer's totals over one earlier Premier League season, a row of
+    ``element-summary/{id}/`` ``history_past``. ``season`` is in the bot's form (``"2025-26"``,
+    FPL writes ``"2025/26"``). Expected figures are FPL's decimal strings parsed to floats;
+    fields FPL leaves out (e.g. defensive contribution before 2025/26) are ``None``, never 0.
+    Costs and ICT figures are not read."""
+
+    season: str
+    code: int | None  # FPL's stable Footballer code (``element_code``)
+    total_points: int | None
+    minutes: int | None
+    starts: int | None
+    goals_scored: int | None
+    assists: int | None
+    clean_sheets: int | None
+    goals_conceded: int | None
+    saves: int | None
+    bonus: int | None
+    bps: int | None
+    expected_goals: float | None
+    expected_assists: float | None
+    expected_goals_conceded: float | None
+    defensive_contribution: int | None
+    yellow_cards: int | None
+    red_cards: int | None
+    own_goals: int | None
+    penalties_missed: int | None
+    penalties_saved: int | None
