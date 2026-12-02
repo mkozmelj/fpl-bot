@@ -70,6 +70,22 @@ _Avoid_: Round, matchday
 The bot's prediction of the FPL points a Footballer will score in a given Gameweek.
 _Avoid_: Projection, forecast points
 
+**Expected minutes (xMins)**:
+The bot's prediction of the minutes a Footballer will play in a fixture: his chance of starting times the minutes expected if he starts.
+_Avoid_: Projected minutes
+
+**Core model**:
+The bot's own xP model, built from team goals, each Footballer's share of them, Expected minutes and point components. Advice may use it only once a **backtest** on past seasons shows it beats FPL's own expected points.
+_Avoid_: New model, main model
+
+**Baseline**:
+The simple xP model, a blend of FPL's own expected points and recent scores, that advice uses until the Core model passes its backtest. It is also what the Core model is compared with.
+_Avoid_: Fallback model, FPL model
+
+**Shadow**:
+The record of each Gameweek's predictions with and without news overrides, scored once the Gameweek is over, which decides whether Claude-derived Scout overrides may change advice.
+_Avoid_: Dry run, A/B test
+
 **Chip**:
 A once-per-period FPL power-up, such as Wildcard, Free Hit, Bench Boost or Triple Captain.
 _Avoid_: Booster, power-up

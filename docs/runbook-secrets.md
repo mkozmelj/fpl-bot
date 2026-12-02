@@ -1,8 +1,9 @@
-# Runbook: secrets, restore drill and routine checks
+# Runbook: secrets, restore drill, routine checks and model switches
 
-Owner-only procedures for the production instance. Decisions behind them: tickets 16 and 23 in
-`.scratch/fpl-bot/issues/`, ADRs 0003 and 0004. Nothing here needs a secret to be written down
-anywhere but Railway and the owner's password manager.
+Owner-only procedures for the production instance. Decisions behind them: tickets 16 and 23 and
+the Phase 2 spec (`43-spec-phase-2.md`) in `.scratch/fpl-bot/issues/`, ADRs 0003 and 0004.
+Nothing here needs a secret to be written down anywhere but Railway and the owner's password
+manager.
 
 ## Where each secret lives
 
@@ -67,18 +68,57 @@ fresh `ready sha=` line and answers `/status`.
 
 ### Anthropic API key (optional)
 
-Claude is off without it; everything else works the same.
+Claude is off without it: `/why` sends the templated advice alone, news the regex can't read
+changes nothing, `/note` answers that notes aren't available, and everything else works the same.
 
-1. Anthropic Console: create a workspace for the bot and **set its monthly spend limit** first (a
-   few dollars is plenty). This is the hard cap; the bot's own limits are backstops.
-2. Create an API key in that workspace; Railway → Variables: set `ANTHROPIC_API_KEY`, sealed,
-   deploy. To rotate, create a new key, replace the variable, then delete the old key.
-3. Send `/why`, then check `/status` shows `Claude: configured` and a token total above 0.
+Set it up in this order, so a spend limit exists before any key does:
 
-The bot also stops calling Claude once a calendar month (UK) has used
-`CLAUDE_MONTHLY_TOKEN_LIMIT` tokens (default 2,000,000), and DMs the owner once. To turn it back
-on within the month, raise the variable and deploy. `/why` calls Claude at most 5 times per Member
-per UK day. Prompts and replies are never logged; a failed call logs `claude call failed: <code>`.
+1. Anthropic Console: create a workspace for the bot only and **set its monthly spend limit** (a
+   few dollars is plenty for a season). This is the hard cap; the bot's own limits are backstops.
+2. Create an API key in that workspace. Copy it straight into Railway → service → Variables as
+   `ANTHROPIC_API_KEY`, **seal** the variable (a sealed value can't be read back in Railway) and
+   deploy. Never put it in a file in the repo, an issue, a PR or a chat.
+3. Run the "First live check" below.
+
+To rotate, create a new key in the same workspace, replace the variable, deploy, send `/why` to
+see it works, then delete the old key in the Console. To turn Claude off, delete the variable and
+deploy, then delete the key.
+
+#### What limits spend
+
+- **Console spend limit** (hard cap). Once reached, calls fail: the bot logs
+  `claude call failed: <code>` and falls back as it does without a key.
+- **In-app monthly ceiling:** `CLAUDE_MONTHLY_TOKEN_LIMIT`, input plus output tokens per calendar
+  month (UK), default 2,000,000. It counts the usage the API reports with each answer (a call that
+  times out reports none, so it isn't counted). The call that reaches the ceiling still completes;
+  from then on Claude is off until the next month and the owner gets one DM. `/status` adds
+  `(ceiling reached: off until next month)`. To turn it back on within the month, raise the
+  variable and deploy.
+- **Per Member:** at most 5 `/why` calls per UK day and 3 `/note`s per Gameweek. The Scout makes
+  at most one call a Gameweek, for everyone together.
+
+Members are never told about spend or limits. Prompts and replies are never logged, only codes,
+counts and token totals. `PRIVACY.md` lists what is sent.
+
+#### First live check
+
+The tests only ever use a fake Claude, so this is the first proof that the real API accepts the
+bot's requests. Do it from your own Member chat, once an xP run exists (`/status`, `xP: last run`)
+and your Squad is stored.
+
+1. `/why captain`: the captain advice, with a short paragraph under it. `/status` shows
+   `Claude: configured`, one more `/why` call today and a token total above 0. The advice alone
+   means a fallback, and the logs say which: `claude call failed: <code>` (`http-401`: wrong key;
+   another `http-` code: the request or an account limit; `timeout`, `connection`),
+   `claude answer dropped: ...`, or `why answer dropped: ...` (the numbers guard; try
+   `/why bench`, and report it if every answer is dropped).
+2. `/note <a Footballer's FPL name> is a doubt for the next match`: the reply starts
+   `Noted for GW…`, lists what Claude read and, while Claude overrides are off, says it is
+   recorded for testing. `I couldn't read that note` means the call or its answer failed (check
+   the logs). Then `/note clear`. This uses one of your 3 notes for the Gameweek.
+3. After the next deadline -90 run: the logs show `scout for gameweek N: L leftovers, C claude
+   overrides`, and `/status` shows `Scout (GWN): …`. With 0 leftovers Claude isn't called; with
+   leftovers, check no `claude call failed` or `dropped` line comes just before it.
 
 ### Owner Telegram ID
 
@@ -114,12 +154,125 @@ never production.
    (from `core/`).
 5. Load the export: `psql -h localhost -U postgres -d fplbot_restore -f members.sql`.
 6. Check: the Member count matches the backup's caption, and a known Member's Goal and Watch list
-   are present.
+   are present. `member_notes` and `member_note_overrides` load without errors (both are empty
+   unless a Member has a note).
 7. Drop the scratch database and delete `members.sql`.
 
 For a real restore into Neon, create a new Neon branch first, restore into it, point
 `DATABASE_URL` at it, and let the backfill job rebuild the large tables (price snapshots, Elite
 aggregates), which are not in the backup and rely on Neon's own short restore window.
+
+## First deploy of Phase 2
+
+The deploy itself is as in "Deploys"; the pre-deploy migration adds the Phase 2 tables.
+Afterwards:
+
+- The bot reads every finished Gameweek's stats once more (new columns), and each Footballer's
+  previous season once (about 700 requests at the lowest priority, so a quarter of an hour or
+  more).
+- After the next 06:00 UK fetch, the logs show `team strength rated from N matches for M
+  fixtures` and `/status` lists `odds` as completed. An `ODDS-BAD-DATA` DM means
+  football-data.co.uk changed the columns every row needs. Missing odds or match xG columns raise
+  no error (that signal is just left out), so at a new season's first fetch compare the file's
+  header with the names in `core/src/fplbot/sources/football_data.py`.
+- After the next xP run, `/status` shows `xP: last run … · model in use: Baseline`, and `/captain`
+  answers with `xP model: Baseline` in its header.
+- Do the restore drill again: the backup now includes Member notes.
+
+## Backtest
+
+`python -m fplbot backtest` scores the Core xP model on 2024/25 and 2025/26 against FPL's own
+expected points (`ep_next`). It runs on your machine and needs no secret, database or bot
+configuration. Never run it in production or CI against real data.
+
+```sh
+cd core
+uv sync
+uv run python -m fplbot backtest           # about a minute
+uv run python -m fplbot backtest --tune    # adds a settings grid on 2024/25 (several minutes)
+```
+
+The first run downloads the history (vaastav) and the season CSVs (football-data.co.uk) into
+`core/.backtest-cache/`; later runs reuse them (`--offline` never downloads; delete the directory
+to fetch afresh). The cache is git-ignored: never commit it or any file from it (if you move it
+with `--cache-dir`, put it outside the repo). The report is `.backtest-cache/report.md`
+(`--report FILE` moves it) and holds summary figures only.
+
+Reading the report:
+
+- **The two "bar met / bar not met" lines at the top** decide. The bar, on the next Gameweek only:
+  Core has a **lower MAE** (average miss in points) **and a higher rank correlation** (1 means the
+  Footballers are in exactly the right order) than `ep_next`, in **each** season separately.
+- 2024/25 is the **tuning season**: judge changes to
+  `core/src/fplbot/prediction/settings.py` on it. 2025/26 is the **check season**: don't tune on
+  it, or it stops being a check.
+- **Left-out Gameweeks:** the history has no `ep_next` for some, mostly in 2025/26. See how many
+  deadlines were scored before trusting a narrow result.
+- The Baseline, the last-5 average, the 3, 5 and 8 Gameweek horizons, the points buckets and the
+  captain and bench tables are context, not part of the bar. The history has no FPL news per
+  Gameweek, so the Core model and the Baseline see none, while `ep_next` already includes it.
+
+### Results so far
+
+2 December 2026, default settings: **bar not met in either season**, so advice stays on the
+**Baseline**. Next Gameweek:
+
+| Season | Deadlines scored | Core MAE | `ep_next` MAE | Core rank correlation | `ep_next` rank correlation |
+|---|---:|---:|---:|---:|---:|
+| 2024/25 (tuning) | 35 of 38 | 1.844 | 1.645 | 0.370 | 0.580 |
+| 2025/26 (check) | 11 of 38 | 1.979 | 1.673 | 0.342 | 0.582 |
+
+For comparison, the Baseline: MAE 1.812 and 1.908, rank correlation 0.483 and 0.469. Over the
+summed 5 and 8 Gameweek windows Core had a lower MAE than `ep_next` in both seasons; that doesn't
+count towards the bar.
+
+## Core switch-over checklist
+
+Which model advice uses is a constant in the code, not a Railway variable, so switching is a
+reviewed PR. It is worth running after a change to the model or its settings.
+
+- [ ] On an up-to-date branch from `main`, with the model change merged or in this branch, run
+      `uv run python -m fplbot backtest` (from `core/`).
+- [ ] The report says **bar met** for **both** 2024/25 and 2025/26. If either says "not met",
+      stop: add the figures under "Results so far" and leave the setting alone.
+- [ ] In `core/src/fplbot/prediction/settings.py`, change `MODEL_IN_USE` from `"baseline"` to
+      `"core"`. The tests choose their own model, so they need no change.
+- [ ] Add the result under "Results so far", open the PR and paste the whole report into its
+      description.
+- [ ] Merge once CI passes, and check the deploy as in "Deploys" (`ready sha=<commit>`).
+- [ ] `/status` shows `model in use: Core`.
+- [ ] `/captain` and `/bench` headers say `xP model: Core`, and `/gap` and `/rivals` say
+      `weighted by xP (Core)`.
+- [ ] After the next xP run, `/status` shows it as the last run and no `xp` incident DM arrived.
+- [ ] Over the following Gameweeks, read `/accuracy xp`. The bot DMs you only when whether Core
+      beats `ep_next` on the season to date changes, so a Core model that was already behind live
+      sends nothing: look yourself.
+
+To go back, revert the PR (to be quick, redeploy the previous deployment first). Every run stores
+both models, so nothing needs recomputing.
+
+## Claude overrides checklist
+
+Claude's reading of team news (the Scout's leftovers and Members' `/note`s) changes no advice
+until the shadow comparison shows it helps. The shadow gathers Claude figures only while
+`ANTHROPIC_API_KEY` is set, and is counted per season.
+
+- [ ] `/accuracy scout` shows **`Claude bar: MET.`**: at least 8 Gameweeks with scored
+      Claude-affected rows, at least 30 such Footballer-Gameweeks, and a lower minutes MAE with
+      Claude than with no overrides. Look at the Regex and xP figures there too. Notes are not in
+      the shadow: the bar judges the shared leftovers only.
+- [ ] In `core/src/fplbot/prediction/settings.py`, change `CLAUDE_OVERRIDES_LIVE` to `True`. The
+      tests choose their own value, so they need no change.
+- [ ] Open the PR with the `/accuracy scout` reply pasted into its description (it names no
+      Member). Merge once CI passes and check the deploy.
+- [ ] `/accuracy scout` ends with `Claude overrides are on.`
+- [ ] After the next xP run (which applies them to everyone's advice), `/status` shows it as the
+      last run.
+- [ ] A new `/note` that changes someone's figures no longer says it is recorded for testing; it
+      says it changes your advice until the deadline. `/note clear` it afterwards.
+
+To turn them off, revert the PR; the next xP run leaves them out again. If the bar is never met,
+the spec says to delete the Claude parsing path rather than keep it switched off.
 
 ## Monthly Neon check
 

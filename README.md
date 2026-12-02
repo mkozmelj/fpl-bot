@@ -1,13 +1,16 @@
 # FPL bot
 
 An invite-only Telegram bot that gives a small group of Fantasy Premier League managers advice from
-public FPL data: nightly Price alerts, and how their Squad differs from top-ranked managers and
-their Rivals. Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
+public FPL data: nightly Price alerts, captain and bench advice from its own Expected points, and
+how their Squad differs from top-ranked managers and their Rivals. Claude is optional and only
+explains the advice and reads team news. Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions:
+[docs/adr/](docs/adr/).
 
 ## Layout
 
 - `core/`: the Python bot (package `fplbot`). Developer guide: [core/README.md](core/README.md).
-- `docs/`: ADRs and the [secrets runbook](docs/runbook-secrets.md).
+- `docs/`: ADRs and the owner's [runbook](docs/runbook-secrets.md) (secrets, deploys, backtest,
+  model switches).
 - `.github/`: CI gates and Dependabot.
 
 ## Run your own instance

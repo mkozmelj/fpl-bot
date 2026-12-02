@@ -21,9 +21,11 @@ core/
                                  FplTransport; parse.py (endpoint JSON -> data.py types);
                                  polite.py (PoliteClient: one per host, own 1 req/s limit),
                                  football_data.py (football-data.co.uk season CSV),
-                                 limiter.py (1 req/s, Priority),
+                                 limiter.py (1 req/s, Priority), footballer_search.py,
+                                 price_history.py, price_projections.py,
                                  live.py (httpx), fake.py (recorded fixtures)
-    store/                       schema.py, migrations/ (Alembic), members.py, seasons.py, db.py
+    store/                       schema.py, migrations/ (Alembic), db.py and one module per
+                                 kind of data (members.py, seasons.py, xp.py, scout.py, ...)
     prediction/                  the xP model, pure (no database, clock or network):
                                  snapshot.py (inputs, Scout overrides), xp_model.py (Core),
                                  scout.py (regex reading of FPL's news into overrides),
@@ -51,6 +53,7 @@ core/
     delivery/                    telegram.py (PTB wiring), conversation.py (text in, replies out),
                                  member_flow/ (Members' commands: flow.py routes to join,
                                  settings, leave, watch, views), texts.py (all wording),
+                                 rivals.py and elite.py (the Gaps), xp.py (reads stored xP),
                                  advice_basis.py (the Squad, xP table and header captain and
                                  bench advice share), captain.py (/captain), bench.py (/bench),
                                  mini_league.py (/captain for the Mini-league Goal),
@@ -70,6 +73,7 @@ core/
                                  rival_history.py (Rivals' weekly points), footballer_stats.py,
                                  odds.py (06:00 UK football-data.co.uk fetch, team strength),
                                  elite.py (Elite sampler: top 10k + 100k cohorts, samples)
+                                 heartbeat.py, storage_check.py,
                                  price_alert.py, price_archive.py (price snapshots,
                                  Price-change archive, news log), member_backup.py,
                                  priors.py (prior-season totals, once a season, lowest
@@ -95,6 +99,49 @@ core/
 Dependency direction: `delivery -> advice -> prediction/optimisation -> store -> sources`, with
 `jobs` orchestrating all of them; `delivery` and `jobs` call `explain`, which uses only `store`.
 Only `delivery` knows about chats.
+
+## Commands
+
+`texts.COMMANDS` is the list `/help` shows. Members:
+
+| Command | Answers with |
+|---|---|
+| `/squad`, `/league` | the Squad at the last deadline; the Goal league's table |
+| `/captain` | top 3 captains and the vice-captain, adjusted for a Mini-league Goal |
+| `/bench` | starting XI, bench order with P(needed), warning for an uncovered likely blank |
+| `/rivals [all]`, `/gap [100k] [captain]` | the Rival gap and the Elite gap, weighted by next-Gameweek xP |
+| `/why [captain\|bench\|gap]` | that advice plus Claude's paragraph (5 a day; else the advice alone) |
+| `/note <text>`, `/note`, `/note clear` | record, list or remove a Member's own team news (needs the Claude key) |
+| `/watch`, `/goal`, `/time`, `/tz`, `/settings`, `/leave` | Watch list, settings and leaving |
+
+Owner only: `/invite`, `/status`, `/rollover` and `/accuracy price|xp|captain|scout` (plain
+`/accuracy` lists the four).
+
+## Jobs
+
+Failures reach the owner (`jobs/runner.py`, `delivery/owner_alerts.py`), and a re-run, such as
+the catch-up after a restart, repeats no work already done. Times are UK.
+
+| Job | When | Does |
+|---|---|---|
+| `reference` | startup, deadline -90 and -30 min | refreshes FPL reference data |
+| `picks`, `elite` | from deadline +5 min | Members' and Rivals' locked Squads; Elite cohort samples |
+| `gw-final` | once a Gameweek is final and checked | stats, histories, Followed leagues, Rivals' weekly points |
+| `footballer-stats` | startup, while a final Gameweek has none | backfills per-Gameweek Footballer stats |
+| `backfill`, `leagues` | on joining, and on a Goal change (`leagues`) | a new Member's data; Followed leagues |
+| `priors` | once a season, lowest priority | previous-season totals for the xP model |
+| `odds` | 06:00 | football-data.co.uk CSV, then team strength |
+| `xp` | 06:30, after `gw-final`, deadline -90 min | runs both xP models and stores the tables |
+| `scout` | inside the deadline -90 `xp` run | Claude reads the news lines the regex couldn't |
+| `scout-shadow` | once a shadowed Gameweek is final | scores the three-way Scout shadow |
+| `accuracy-bar` | once a Gameweek can be scored | DMs the owner when Core starts or stops beating `ep_next` |
+| price alert | each Member's alert time | the nightly Price alert |
+| `news-log`, `price-snapshot`, `price-refresh`, `price-archive` | through the day and just after 00:00 | news and price history |
+| `member-backup`, `storage-check` | 04:00, 04:30 | encrypted Member backup; database size warning |
+
+Which model advice uses (`MODEL_IN_USE`) and whether Claude-derived overrides count
+(`CLAUDE_OVERRIDES_LIVE`) are constants in `prediction/settings.py`. Both are changed only through
+the checklists in `docs/runbook-secrets.md`.
 
 ## Running locally
 
