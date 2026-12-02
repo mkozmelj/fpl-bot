@@ -51,7 +51,7 @@ core/
                                  startup catch-up), backfill.py (join backfill),
                                  followed_leagues.py (Followed-league recompute),
                                  gameweek_final.py (gw-final job),
-                                 rival_picks.py, footballer_stats.py (Rival gap data),
+                                 rival_picks.py (Rival gap data), footballer_stats.py,
                                  odds.py (06:00 UK football-data.co.uk fetch, team strength),
                                  elite.py (Elite sampler: top 10k + 100k cohorts, samples)
                                  price_alert.py, price_archive.py (price snapshots,

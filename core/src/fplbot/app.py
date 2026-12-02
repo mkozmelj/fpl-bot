@@ -189,14 +189,14 @@ class FplBotApp:
                     squads=self.squads,
                     leagues=self.leagues,
                     rivals=RivalPicksStore(self.engine),
-                    stats=self.footballer_stats_store,
+                    xp=self.xp_reader,
                 ),
                 elite_gaps=EliteGaps(
                     clock=self.clock,
                     reference=self.reference,
                     squads=self.squads,
                     elite=self.elite_store,
-                    stats=self.footballer_stats_store,
+                    xp=self.xp_reader,
                 ),
                 captain=Captain(
                     basis=self.advice_basis, squads=self.squads, elite=self.elite_store
