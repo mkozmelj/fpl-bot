@@ -23,6 +23,7 @@ from fplbot.delivery.owner_alerts import OwnerAlerts
 from fplbot.delivery.owner_chat import TelegramOwnerChat
 from fplbot.delivery.rivals import RivalGaps
 from fplbot.delivery.status import OwnerStatus
+from fplbot.delivery.xp import XpReader
 from fplbot.jobs.backfill import JOB_NAME as BACKFILL_JOB
 from fplbot.jobs.backfill import backfill_member
 from fplbot.jobs.elite import ELITE_DESIGN, EliteDesign, EliteSampler
@@ -48,6 +49,10 @@ from fplbot.jobs.storage_check import (
     STORAGE_CHECK_JOB,
     StorageCheck,
 )
+from fplbot.jobs.xp import XP_JOB, XpJob
+from fplbot.jobs.xp_snapshot import SnapshotBuilder
+from fplbot.prediction.settings import MODEL_IN_USE
+from fplbot.prediction.xp_table import ModelName
 from fplbot.sources.fake import (
     DEFAULT_FIXTURES_DIR,
     FakeFootballDataTransport,
@@ -74,6 +79,7 @@ from fplbot.store.squads import SquadStore
 from fplbot.store.team_strength import TeamStrengthStore
 from fplbot.store.usage import DatabaseUsage
 from fplbot.store.watch_list import WatchListStore
+from fplbot.store.xp import XpStore
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +98,7 @@ class FplBotApp:
         telegram_request: BaseRequest | None = None,
         heartbeat_pinger: Pinger | None = None,
         elite_design: EliteDesign | None = ELITE_DESIGN,
+        model_in_use: ModelName = MODEL_IN_USE,
     ) -> None:
         self.clock: Clock = clock or SystemClock()
         self.started_at = self.clock.now()
@@ -101,12 +108,18 @@ class FplBotApp:
         self.engine = create_engine(config.database_url)
         self.completions = CompletionStore(self.engine)
         self.usage = DatabaseUsage(self.engine, config.database_storage_limit_mb * 1024 * 1024)
+        # The xP job's stored runs, and how advice reads them (ticket 49).
+        self.xp_store = XpStore(self.engine)
+        self.xp_reader = XpReader(self.xp_store, model_in_use)
         self.status = OwnerStatus(
             clock=self.clock,
             started_at=self.started_at,
             version=self.version,
             completions=self.completions,
             usage=self.usage,
+            xp=self.xp_reader,
+            xp_store=self.xp_store,
+            next_xp_runs=lambda now: self.xp.next_runs(now),
         )
         self.members = MemberStore(self.engine)
 
@@ -198,7 +211,8 @@ class FplBotApp:
 
         self._send_to_owner = send_to_owner
 
-        self.owner_alerts = OwnerAlerts(send_to_owner, self.clock)
+        # A failed xP run is told at once: it only runs a few times a day.
+        self.owner_alerts = OwnerAlerts(send_to_owner, self.clock, told_at_once={XP_JOB})
         # While a new season waits for /rollover, only jobs that read no FPL data run.
         self.jobs = JobRunner(
             self.fpl,
@@ -308,6 +322,23 @@ class FplBotApp:
             completions=self.completions,
         )
         self.scheduler.add(self.odds.plan)
+        # The xP job: after gw_final, each morning after the odds fetch, and at deadline -90.
+        self.snapshots = SnapshotBuilder(
+            reference=self.reference,
+            stats=self.footballer_stats_store,
+            priors=self.priors_store,
+            team_strength=self.team_strength,
+        )
+        self.xp = XpJob(
+            clock=self.clock,
+            snapshots=self.snapshots,
+            store=self.xp_store,
+            reference=self.reference,
+            completions=self.completions,
+            odds=self.odds,
+            model_in_use=model_in_use,
+        )
+        self.scheduler.add(self.xp.plan)
         self.scheduler.add(self.price_archive.plan)
         self.scheduler.add(
             daily(MEMBER_BACKUP_JOB, self.member_backup.run, MEMBER_BACKUP_AT, UK_ZONE)

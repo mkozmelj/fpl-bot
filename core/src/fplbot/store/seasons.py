@@ -58,6 +58,9 @@ from fplbot.store.schema import (
     TeamRating,
     TeamStrengthRun,
     WatchedFootballer,
+    XpFixture,
+    XpFootballer,
+    XpRun,
 )
 
 log = logging.getLogger(__name__)
@@ -142,6 +145,9 @@ KEPT_AT_ROLLOVER: tuple[type[Base], ...] = (
     TeamStrengthRun,
     TeamRating,
     FixtureExpectedGoals,
+    XpRun,
+    XpFootballer,
+    XpFixture,
 )
 
 

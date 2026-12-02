@@ -58,8 +58,7 @@ def baseline_xp(
 
 def _recent_average(snapshot: Snapshot, settings: XpSettings) -> dict[int, float]:
     """Average points over the last finished Gameweeks (up to 5); no row counts as 0."""
-    first = max(1, snapshot.next_gameweek - settings.baseline_recent_gameweeks)
-    window = range(first, snapshot.next_gameweek)
+    window = snapshot.recorded_gameweeks(settings.baseline_recent_gameweeks)
     if not window:
         return {}
     totals: Counter[int] = Counter()

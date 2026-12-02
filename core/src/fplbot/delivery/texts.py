@@ -1,5 +1,6 @@
 """Fixed message templates. All user-facing wording lives here."""
 
+from collections.abc import Sequence
 from datetime import datetime
 
 GREETING = (
@@ -639,6 +640,41 @@ def status_completion(job: str, period: str | None, at: datetime | None) -> str:
 
 def status_completion_unknown(job: str) -> str:
     return f"• {job}: unknown"
+
+
+_MODEL_NAMES = {"core": "Core", "baseline": "Baseline"}
+_XP_TRIGGERS = {"morning": "morning", "final": "after GW final", "deadline": "deadline −90"}
+
+
+def model_name(model: str) -> str:
+    """The xP model as users read it: "Core" or "Baseline"."""
+    return _MODEL_NAMES[model]
+
+
+def status_xp(last: tuple[datetime, str, int] | None, model: str) -> str:
+    """``last`` is the current xP run: (when, trigger, first Gameweek predicted)."""
+    if last is None:
+        run = "never run"
+    else:
+        at, trigger, gameweek = last
+        run = f"last run {at:%d %b %H:%M} UTC ({_XP_TRIGGERS[trigger]}, from GW{gameweek})"
+    return f"xP: {run} · model in use: {model_name(model)}"
+
+
+def status_xp_unknown(model: str) -> str:
+    return f"xP: last run unknown · model in use: {model_name(model)}"
+
+
+def status_next_xp(runs: Sequence[tuple[str, datetime, int | None]]) -> str:
+    """``runs``: (trigger, when, Gameweek of a deadline run), soonest first."""
+    if not runs:
+        return "Next xP runs: none scheduled"
+    described = ", ".join(
+        f"{at:%d %b %H:%M} UTC ({_XP_TRIGGERS[trigger]}"
+        + (f", GW{gameweek})" if gameweek is not None else ")")
+        for trigger, at, gameweek in runs
+    )
+    return f"Next xP runs: {described}, and after each GW is final"
 
 
 def database_size(size_mb: float, limit_mb: int, percent: int) -> str:
