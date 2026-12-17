@@ -14,8 +14,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-import pyrage
-
 FplSourceKind = Literal["live", "fake"]
 
 
@@ -31,9 +29,6 @@ class Config:
     # "fake" serves recorded fixtures from ``fpl_fixtures_dir`` instead of calling FPL.
     fpl_source: FplSourceKind = "live"
     fpl_fixtures_dir: Path | None = None
-    # The age public key (``age1...``) the nightly Member backup is encrypted to; its private
-    # key lives only in the owner's password manager. None: no backup, and the owner is told.
-    backup_public_key: str | None = None
     # Pinged every 5 minutes while the bot is healthy (the owner's uptime monitor). None: no pings.
     heartbeat_url: str | None = field(default=None, repr=False)
     # The deployed commit, logged as ``ready sha=<commit>`` once the bot is up.
@@ -63,15 +58,6 @@ class Config:
         if source not in ("live", "fake"):
             raise ConfigError("FPL_SOURCE must be 'live' or 'fake'")
 
-        backup_key = env.get("BACKUP_AGE_PUBLIC_KEY", "").strip() or None
-        if backup_key is not None:
-            try:
-                pyrage.x25519.Recipient.from_str(backup_key)
-            except pyrage.RecipientError:
-                raise ConfigError(
-                    "BACKUP_AGE_PUBLIC_KEY must be an age public key (age1...)"
-                ) from None
-
         heartbeat_url = env.get("HEARTBEAT_URL", "").strip() or None
         if heartbeat_url is not None and not heartbeat_url.startswith(("https://", "http://")):
             raise ConfigError("HEARTBEAT_URL must be an http:// or https:// URL")
@@ -97,7 +83,6 @@ class Config:
             owner_telegram_id=int(owner),
             fpl_source="fake" if source == "fake" else "live",
             fpl_fixtures_dir=Path(fixtures) if fixtures else None,
-            backup_public_key=backup_key,
             heartbeat_url=heartbeat_url,
             deploy_sha=sha,
             database_storage_limit_mb=int(storage_limit),

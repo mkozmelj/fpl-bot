@@ -11,19 +11,14 @@ import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-import psycopg
-
 from fplbot.explain.api import ClaudeApiError
 from tests.advice_world import advised_member
 from tests.harness import BotHarness, Chat, canned_fpl_response
 from tests.test_captain import CLEAR, elite_captains
 from tests.test_league import member_with_goal
-from tests.test_member_backup import decrypted, nightly_backup, rows_of, scratch_database
 from tests.test_mini_league_captain import LEADING, member_in_league, rival_squad
 from tests.test_rivals import your_gw10_squad
 from tests.test_season_rollover import new_season_shows, rolled_over, rows
-
-__all__ = ["scratch_database"]  # a fixture
 
 STRIKEWELL = 212
 KNOCK = "Hearing Strikewell pulled up in training and will not start"
@@ -383,24 +378,6 @@ async def test_leave_deletes_notes_and_their_overlay(bot: BotHarness) -> None:
     stored = await bot.database_text()
     assert rows(stored, "member_notes") == []
     assert rows(stored, "member_note_overrides") == []
-
-
-async def test_the_member_backup_restores_notes_and_their_overlay(
-    bot: BotHarness, scratch_database: str
-) -> None:
-    await notes_bot(bot)
-    alice = await advised_member(bot, CLEAR)
-    bot.claude.respond(reading())
-    await alice.send(f"/note {KNOCK}\nsays a friend's \\ cousin")
-
-    assert await nightly_backup(bot)
-
-    [backup] = bot.owner.documents
-    with psycopg.connect(scratch_database, autocommit=True) as restored:
-        restored.execute(decrypted(backup).encode())
-    for table in ("member_notes", "member_note_overrides"):
-        assert rows_of(scratch_database, table) == rows_of(bot.config.database_url, table)
-        assert len(rows_of(scratch_database, table)) == 1
 
 
 async def test_rollover_clears_notes(bot: BotHarness) -> None:

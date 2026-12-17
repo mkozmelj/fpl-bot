@@ -1,4 +1,4 @@
-# Runbook: secrets, restore drill, routine checks and model switches
+# Runbook: secrets, backups, routine checks and model switches
 
 Owner-only procedures for the production instance. Decisions behind them: tickets 16 and 23 and
 the Phase 2 spec (`43-spec-phase-2.md`) in `.scratch/fpl-bot/issues/`, ADRs 0003 and 0004.
@@ -13,9 +13,7 @@ manager.
 | `DATABASE_URL` (Neon pooled URL) | Railway sealed variable | the bot, the pre-deploy migration |
 | `OWNER_TELEGRAM_ID` | Railway sealed variable (not secret, kept with the others) | the bot |
 | `ANTHROPIC_API_KEY` (optional; enables `/why` prose and Scout leftovers, Phase 2) | Railway sealed variable | the bot |
-| `BACKUP_AGE_PUBLIC_KEY` (backup `age` public key, `age1...`) | Railway variable (public, not secret) | the nightly backup |
 | `HEARTBEAT_URL` (optional, the uptime monitor's ping URL) | Railway sealed variable | the heartbeat |
-| Backup `age` private key | owner's password manager only | the restore drill |
 
 GitHub holds **no** secret: Railway builds and deploys from the repo itself (ADR 0004), and CI
 tests use a throwaway Postgres container. Local development uses a gitignored `.env` (see
@@ -55,16 +53,6 @@ fresh `ready sha=` line and answers `/status`.
 3. Railway → Variables: replace `DATABASE_URL`, keep it sealed, deploy. The pre-deploy migration
    uses the same variable, so a wrong value aborts the deploy and the old container keeps running.
 4. Check `/status` shows Neon reachable.
-
-### Backup `age` key pair
-
-1. `age-keygen -o backup.key` on a trusted machine; store the private key in the password manager,
-   then delete the file.
-2. Railway → Variables: set `BACKUP_AGE_PUBLIC_KEY` to the new public key (the `age1...` line
-   `age-keygen` prints), deploy. A malformed key stops the bot at startup with a config error
-   naming the variable.
-3. Keep the old private key until the last backup made with it has rolled out of the owner chat
-   (7 days), then delete it.
 
 ### Anthropic API key (optional)
 
@@ -127,42 +115,16 @@ and your Squad is stored.
 Not secret, but it decides who may `/invite`. Change it only when the owner account changes:
 Railway → Variables → `OWNER_TELEGRAM_ID`, deploy.
 
-## Nightly Member backup
+## Backups
 
-Every night at 04:00 UK time the bot exports the Member and config tables (`members`, with each
-Member's Goal and settings; `invites`; `watch_list`; `member_notes` and
-`member_note_overrides`) as SQL, encrypts it with `age` to
-`BACKUP_AGE_PUBLIC_KEY` and sends it to the owner chat as `fplbot-members-<date>.sql.age`. The
-caption gives the time taken and the Member count. The chat keeps the last 7: Telegram lets a
-bot delete only messages under 48 hours old, so once 7 backup messages exist, each new backup
-overwrites the message holding the oldest one (an edit, so no notification and it stays at that
-message's place in the chat). The latest backup is the one whose caption has the latest date,
-not necessarily the lowest in the chat. Deleting a backup message by hand is fine; the bot sends
-a new message next time. Without `BACKUP_AGE_PUBLIC_KEY` the backup is skipped and the owner is
-told once (again after the key has been set and removed).
+There is no off-platform backup: the nightly encrypted Member backup to the owner chat was turned
+off on 16 Dec 2026. Every table relies on Neon's own point-in-time restore window, and the
+backfill job rebuilds the large tables (price snapshots, Elite aggregates). For a restore, create
+a Neon branch from a point inside that window and point `DATABASE_URL` at it.
 
-## Restore drill
-
-Do this once before launch and after any change to the backup format. Use a scratch database,
-never production.
-
-1. In the owner chat, download the latest backup document the bot sent.
-2. Decrypt it with the private key from the password manager:
-   `age --decrypt -i backup.key -o members.sql <backup file>`; delete `backup.key` afterwards.
-3. Start an empty database: `docker compose up -d` and
-   `createdb -h localhost -U postgres fplbot_restore`.
-4. Migrate it to the schema the backup came from:
-   `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/fplbot_restore uv run python -m fplbot migrate`
-   (from `core/`).
-5. Load the export: `psql -h localhost -U postgres -d fplbot_restore -f members.sql`.
-6. Check: the Member count matches the backup's caption, and a known Member's Goal and Watch list
-   are present. `member_notes` and `member_note_overrides` load without errors (both are empty
-   unless a Member has a note).
-7. Drop the scratch database and delete `members.sql`.
-
-For a real restore into Neon, create a new Neon branch first, restore into it, point
-`DATABASE_URL` at it, and let the backfill job rebuild the large tables (price snapshots, Elite
-aggregates), which are not in the backup and rely on Neon's own short restore window.
+`BACKUP_AGE_PUBLIC_KEY` is no longer read; remove it from Railway's variables. The
+`member_backups` table is unused and stays until a contract migration drops it (ADR 0003).
+Backup messages already in the owner chat can be deleted by hand.
 
 ## First deploy of Phase 2
 
@@ -179,7 +141,6 @@ Afterwards:
   header with the names in `core/src/fplbot/sources/football_data.py`.
 - After the next xP run, `/status` shows `xP: last run … · model in use: Baseline`, and `/captain`
   answers with `xP model: Baseline` in its header.
-- Do the restore drill again: the backup now includes Member notes.
 - Check FPL's newer news fields, which the tests can't (spec 43 asks for this before relying on
   them). On your machine, and without saving the answer into the repo:
 
@@ -394,7 +355,7 @@ Railway's config-as-code file is deprecated, so these settings live in Railway's
      migration then fails the deploy instead of holding it); start command empty (the image's
      `fplbot`); no healthcheck (no HTTP); restart policy On Failure; 1 replica.
    - Networking: no public domain (the bot only makes outgoing requests).
-3. Variables: the ones in "Where each secret lives" (sealed except `BACKUP_AGE_PUBLIC_KEY`), plus
+3. Variables: the ones in "Where each secret lives" (all sealed), plus
    `RAILWAY_DEPLOYMENT_OVERLAP_SECONDS=0`, so two bots never long-poll Telegram at once. Leave
    `FPL_SOURCE` unset (`live`) and don't set `GIT_SHA`.
 4. Trigger the first deploy (Deployments → Deploy, or merge a PR) and check it as above.

@@ -26,7 +26,6 @@ from fplbot.delivery.elite import EliteGaps
 from fplbot.delivery.mini_league import MiniLeagueReader
 from fplbot.delivery.notes import Notes
 from fplbot.delivery.owner_alerts import OwnerAlerts
-from fplbot.delivery.owner_chat import TelegramOwnerChat
 from fplbot.delivery.reply_queue import ReplyQueue
 from fplbot.delivery.rivals import RivalGaps
 from fplbot.delivery.status import OwnerStatus
@@ -43,11 +42,6 @@ from fplbot.jobs.followed_leagues import FollowedLeagues
 from fplbot.jobs.footballer_stats import FootballerStats
 from fplbot.jobs.gameweek_final import GameweekFinal
 from fplbot.jobs.heartbeat import Heartbeat, HttpxPinger, Pinger
-from fplbot.jobs.member_backup import (
-    MEMBER_BACKUP_AT,
-    MEMBER_BACKUP_JOB,
-    MemberBackup,
-)
 from fplbot.jobs.member_xp import NoteOverlay
 from fplbot.jobs.odds import OddsJob
 from fplbot.jobs.post_deadline import REFERENCE_JOB, PostDeadline
@@ -102,7 +96,7 @@ from fplbot.store.xp import XpStore
 log = logging.getLogger(__name__)
 
 # Jobs that keep running while a new season waits for /rollover (ticket 40): they read no FPL.
-_RUN_WHILE_NEW_SEASON_WAITS = frozenset({MEMBER_BACKUP_JOB, STORAGE_CHECK_JOB})
+_RUN_WHILE_NEW_SEASON_WAITS = frozenset({STORAGE_CHECK_JOB})
 # How long a shutdown waits for replies on the way: a Claude call and the sending after it.
 _REPLY_GRACE_SECONDS = CALL_TIMEOUT_SECONDS + 5
 
@@ -333,13 +327,6 @@ class FplBotApp:
                 self.seasons.waiting is not None and job not in _RUN_WHILE_NEW_SEASON_WAITS
             ),
         )
-        # Nightly job (ticket 39); ticket 31 schedules it, see jobs/member_backup.py.
-        self.member_backup = MemberBackup(
-            self.engine,
-            config.backup_public_key,
-            TelegramOwnerChat(self.telegram.bot, owner_id),
-            self.clock,
-        )
 
         async def send_to_member(chat_id: int, text: str) -> None:
             await self.telegram.bot.send_message(chat_id, text)
@@ -494,9 +481,6 @@ class FplBotApp:
         )
         self.scheduler.add(self.accuracy_bar.plan)
         self.scheduler.add(self.price_archive.plan)
-        self.scheduler.add(
-            daily(MEMBER_BACKUP_JOB, self.member_backup.run, MEMBER_BACKUP_AT, UK_ZONE)
-        )
         # Daily Neon storage cost guard (ticket 38): one owner DM past 70%.
         self.storage_check = StorageCheck(self.usage, self.owner_notices, send_to_owner, self.clock)
         self.scheduler.add(

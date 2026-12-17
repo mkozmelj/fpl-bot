@@ -1,5 +1,5 @@
-"""Member notes (ticket 57): Member data, deleted with ``/leave`` (cascade) and at rollover, and
-part of the Member backup.
+"""Member notes (ticket 57): Member data, deleted with ``/leave`` (cascade) and at
+rollover.
 
 - ``member_notes``: one row per note a Member sent to Claude in a Gameweek (the next deadline's
   at the time), which is what the per-Gameweek limit counts. ``body`` is NULL when the note

@@ -194,8 +194,9 @@ class WatchedFootballer(Base):
 
 
 class MemberBackupMessage(Base):
-    """A backup document the bot sent to the owner's chat (ticket 39), so the oldest can be
-    deleted once more than the last 7 are there. Not itself part of the backup."""
+    """A backup document the bot sent to the owner's chat (ticket 39). Unused since the nightly
+    backup was turned off (16 Dec 2026); kept until a contract migration drops the table, so a
+    rollback to an image that still sends backups works (ADR 0003)."""
 
     __tablename__ = "member_backups"
 
@@ -206,7 +207,7 @@ class MemberBackupMessage(Base):
 
 
 class OwnerNotice(Base):
-    """A one-time owner DM that was sent (e.g. "backup skipped: no key"), so a restart does not
+    """A one-time owner DM that was sent (e.g. "storage past 70%"), so a restart does not
     repeat it. Removing the row lets the notice be sent again."""
 
     __tablename__ = "owner_notices"
@@ -296,8 +297,8 @@ class JobCompletion(Base):
 
 # --- Followed leagues (ticket 32): the Mini-league tables kept for Members ---
 # Read from public standings (Rivals' team names, ranks and points, never managers' names).
-# Not in the Member backup: they are derived from FPL and recomputed. A Member's links go with
-# them on /leave; a league no Member follows any more is deleted at the next recompute.
+# Derived from FPL and recomputed. A Member's links go with them on /leave; a league no Member
+# follows any more is deleted at the next recompute.
 
 _FOLLOWED_LEAGUE_KEY = ["season", "kind", "league_id"]
 _FOLLOWED_LEAGUE_REF = [f"followed_leagues.{column}" for column in _FOLLOWED_LEAGUE_KEY]
