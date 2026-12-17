@@ -19,7 +19,7 @@ from fplbot.store.seasons import previous_season
 
 DEFAULT_CACHE_DIR = Path(".backtest-cache")
 VAASTAV_BASE = "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/master/data"
-FOOTBALL_DATA_BASE = "https://www.football-data.co.uk/mmz4281"
+FOOTBALL_DATA_BASE = "https://football-data.co.uk/mmz4281"
 DOWNLOAD_INTERVAL_SECONDS = 1.0
 
 type Fetch = Callable[[str], bytes]

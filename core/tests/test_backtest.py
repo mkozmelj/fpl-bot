@@ -227,7 +227,7 @@ def test_a_run_downloads_only_what_the_cache_lacks(tmp_path: Path, cache: Path) 
         "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/master/data/"
         "2024-25/gws/merged_gw.csv"
     ) in fetched
-    assert "https://www.football-data.co.uk/mmz4281/2526/E0.csv" in fetched
+    assert "https://football-data.co.uk/mmz4281/2526/E0.csv" in fetched
     assert (
         "bar met**" in (out / "report.md").read_text()
         or "bar not met**" in (out / "report.md").read_text()

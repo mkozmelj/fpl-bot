@@ -8,7 +8,8 @@ import httpx
 from fplbot.sources.polite import Response
 
 FPL_API = "https://fantasy.premierleague.com/api/"
-FOOTBALL_DATA = "https://www.football-data.co.uk/"
+# The bare host: since Dec 2026 www.football-data.co.uk 302s here, and redirects are not followed.
+FOOTBALL_DATA = "https://football-data.co.uk/"
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 
 
