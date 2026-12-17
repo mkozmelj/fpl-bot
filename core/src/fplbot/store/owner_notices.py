@@ -1,6 +1,6 @@
 """One-time owner notices: DMs the owner gets once, not once per process (ticket 39).
 
-A notice is a short fixed key such as ``"backup-no-key"``. Clearing it (when the condition is
+A notice is a short fixed key, such as the storage check's. Clearing it (when the condition is
 gone) lets it be sent again if the condition comes back.
 """
 

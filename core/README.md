@@ -79,7 +79,7 @@ core/
                                  elite.py (Elite sampler: top 10k + 100k cohorts, samples)
                                  heartbeat.py, storage_check.py,
                                  price_alert.py, price_archive.py (price snapshots,
-                                 Price-change archive, news log), member_backup.py,
+                                 Price-change archive, news log),
                                  priors.py (prior-season totals, once a season, lowest
                                  priority; store/priors.py),
                                  xp.py (the xP job: after gw_final, 06:30 UK, deadline -90),
@@ -141,7 +141,7 @@ the catch-up after a restart, repeats no work already done. Times are UK.
 | `accuracy-bar` | once a Gameweek can be scored | DMs the owner when Core starts or stops beating `ep_next` |
 | price alert | each Member's alert time | the nightly Price alert |
 | `news-log`, `price-snapshot`, `price-refresh`, `price-archive` | through the day and just after 00:00 | news and price history |
-| `member-backup`, `storage-check` | 04:00, 04:30 | encrypted Member backup; database size warning |
+| `storage-check` | 04:30 | database size warning |
 
 Which model advice uses (`MODEL_IN_USE`) and whether Claude-derived overrides count
 (`CLAUDE_OVERRIDES_LIVE`) are constants in `prediction/settings.py`. Both are changed only through
@@ -167,8 +167,6 @@ Optional: `FPL_FIXTURES_DIR` points the fake source at another fixture directory
 `ANTHROPIC_API_KEY` turns on Claude (`/why`'s paragraph and the Scout's reading of
 news the regex can't; it calls the real, paid API) within
 `CLAUDE_MONTHLY_TOKEN_LIMIT` tokens a month (default 2000000).
-`BACKUP_AGE_PUBLIC_KEY` (an `age1...` public key) turns on the nightly encrypted Member backup
-to the owner's chat; unset, the owner is told once that backups are off.
 `HEARTBEAT_URL` turns on a ping every 5 minutes while the scheduler runs; `GIT_SHA` is the commit
 in the `ready sha=<commit>` startup line and `/status`; `DATABASE_STORAGE_LIMIT_MB` (default 1024)
 is the storage the owner is warned about at 70%.

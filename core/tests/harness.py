@@ -33,7 +33,6 @@ from itertools import count
 from pathlib import Path
 from typing import Any
 
-import pyrage
 from sqlalchemy import text
 from telegram.request import BaseRequest, RequestData
 
@@ -56,9 +55,6 @@ BOT_USERNAME = "FplTestBot"
 SENDER_NAME = "Pseudonymia"
 # Telegram lets a bot delete a message only while it is younger than this.
 TELEGRAM_DELETE_WINDOW = timedelta(hours=48)
-# The test bot's backup key pair (ticket 39): the bot encrypts to the public half, tests
-# decrypt with the identity.
-BACKUP_IDENTITY = pyrage.x25519.Identity.generate()
 # The commit the test bot was "deployed" from (``GIT_SHA``), for the ``ready sha=`` line.
 DEPLOY_SHA = "0123abcdef0123abcdef0123abcdef0123abcdef"
 # A Thursday evening in the 2026-27 season, between Gameweeks.
@@ -157,17 +153,6 @@ class SentMessage:
         return [(str(button["callback_data"]), button) for row in rows for button in row]
 
 
-@dataclass(frozen=True)
-class SentDocument:
-    """A file the bot sent (``sendDocument``), with its bytes as uploaded."""
-
-    chat_id: int
-    message_id: int
-    filename: str
-    content: bytes
-    caption: str | None = None
-
-
 class FakeTelegram(BaseRequest):
     """Stands in for python-telegram-bot's HTTP layer: records every Bot API call and answers
     with plausible results, so the real PTB ``Application`` runs offline."""
@@ -175,7 +160,6 @@ class FakeTelegram(BaseRequest):
     def __init__(self, clock: FakeClock) -> None:
         self.calls: list[BotApiCall] = []
         self.sent_messages: list[SentMessage] = []
-        self.sent_documents: list[SentDocument] = []
         # (chat_id, message_id) of messages gone from the chat: removed by the bot
         # (``deleteMessage``) or by the user (``delete_by_hand``).
         self.deleted: set[tuple[int, int]] = set()
@@ -224,12 +208,6 @@ class FakeTelegram(BaseRequest):
             return await self._long_poll(params)
         if api_method == "deleteMessage" and not self._deletable(params):
             return _bad_request("message can't be deleted for everyone")
-        if request_data is not None and api_method in ("sendDocument", "editMessageMedia"):
-            if api_method == "sendDocument":
-                sent = self._new_document(request_data)
-            elif (sent := self._edited_document(request_data)) is None:
-                return _bad_request("message to edit not found")
-            return 200, json.dumps({"ok": True, "result": self._document_json(sent)}).encode()
         return 200, json.dumps({"ok": True, "result": self._result(api_method, params)}).encode()
 
     async def _long_poll(self, params: Mapping[str, Any]) -> tuple[int, bytes]:
@@ -239,52 +217,6 @@ class FakeTelegram(BaseRequest):
         if float(params.get("timeout") or 0) > 0:
             await asyncio.Event().wait()
         return 200, json.dumps({"ok": True, "result": []}).encode()
-
-    def _new_document(self, request_data: RequestData) -> SentDocument:
-        params = request_data.parameters
-        filename, content = self._upload(request_data)
-        chat_id = int(str(params["chat_id"]))
-        sent = SentDocument(
-            chat_id=chat_id,
-            message_id=self._new_message_id(chat_id),
-            filename=filename,
-            content=content,
-            caption=str(params["caption"]) if "caption" in params else None,
-        )
-        self.sent_documents.append(sent)
-        return sent
-
-    def _edited_document(self, request_data: RequestData) -> SentDocument | None:
-        """``editMessageMedia`` replacing a document the bot sent; None if it is not there."""
-        params = request_data.parameters
-        where = (int(str(params["chat_id"])), int(str(params["message_id"])))
-        media: Any = params["media"]
-        if isinstance(media, str):
-            media = json.loads(media)
-        for index, old in enumerate(self.sent_documents):
-            if (old.chat_id, old.message_id) == where and where not in self.deleted:
-                filename, content = self._upload(request_data)
-                caption = media.get("caption")
-                self.sent_documents[index] = edited = replace(
-                    old, filename=filename, content=content, caption=caption
-                )
-                return edited
-        return None
-
-    @staticmethod
-    def _upload(request_data: RequestData) -> tuple[str, bytes]:
-        (filename, content, *_), *_ = request_data.multipart_data.values()
-        return str(filename), content if isinstance(content, bytes) else content.read()
-
-    @staticmethod
-    def _document_json(sent: SentDocument) -> dict[str, Any]:
-        return {
-            "message_id": sent.message_id,
-            "date": 0,
-            "chat": {"id": sent.chat_id, "type": "private"},
-            "document": {"file_id": f"file-{sent.message_id}", "file_unique_id": "u"},
-            "caption": sent.caption,
-        }
 
     def _result(self, api_method: str, params: Mapping[str, Any]) -> Any:
         if api_method == "getMe":
@@ -363,17 +295,6 @@ class Chat:
         messages = self.messages
         assert messages, f"chat {self.chat_id} received nothing"
         return messages[-1]
-
-    @property
-    def documents(self) -> list[SentDocument]:
-        """Files the bot sent to this chat that are still there (not deleted)."""
-        telegram = self.harness.telegram
-        return [
-            document
-            for document in telegram.sent_documents
-            if document.chat_id == self.chat_id
-            and (document.chat_id, document.message_id) not in telegram.deleted
-        ]
 
     @property
     def replies(self) -> list[str]:
@@ -559,7 +480,7 @@ class BotHarness:
     async def restart(self, config: Config | None = None) -> None:
         """Stop the bot and start a fresh process against the same database, clock, Telegram
         and FPL fakes: anything held only in memory is gone. Pass ``config`` to start it with
-        other settings (e.g. ``dataclasses.replace(bot.config, backup_public_key=None)``)."""
+        other settings (e.g. ``dataclasses.replace(bot.config, heartbeat_url=None)``)."""
         await self.app.__aexit__(None, None, None)
         if config is not None:
             self.config = config
@@ -750,7 +671,6 @@ async def running_bot(
             "OWNER_TELEGRAM_ID": str(OWNER_ID),
             "FPL_SOURCE": "fake",
             "GIT_SHA": DEPLOY_SHA,
-            "BACKUP_AGE_PUBLIC_KEY": str(BACKUP_IDENTITY.to_public()),
         }
     )
     clock = FakeClock()

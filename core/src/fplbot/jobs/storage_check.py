@@ -21,7 +21,7 @@ from fplbot.store.usage import DatabaseUsage
 log = logging.getLogger(__name__)
 
 STORAGE_CHECK_JOB = "storage-check"
-STORAGE_CHECK_AT = time(4, 30)  # after the 04:00 Member backup
+STORAGE_CHECK_AT = time(4, 30)  # a quiet hour, after the 00:10 price-change archive
 WARN_AT_PERCENT = 70
 NOTICE = "neon-storage-70"
 

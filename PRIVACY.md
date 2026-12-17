@@ -55,8 +55,6 @@ any prompt.
 - The database is [Neon](https://neon.tech) Postgres in the EU. The bot runs on
   [Railway](https://railway.com) in the EU.
 - Messages pass through Telegram, under Telegram's own privacy policy.
-- A nightly encrypted backup of the Member tables (Members, invites, Watch lists, Goals, notes) is
-  sent to the owner's own Telegram chat. Only the owner holds the decryption key. The last 7 are kept.
 
 ## Deleting your data
 
@@ -70,7 +68,6 @@ Copies can survive for a short time outside the live database:
 
 - Neon keeps a point-in-time restore history for a short window (on the free plan, hours to about
   a day, per Neon's current plan limits), after which deleted rows are gone.
-- The encrypted nightly backups in the owner's chat roll over within 7 days.
 
 ## Contact
 
