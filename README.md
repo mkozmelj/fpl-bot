@@ -32,6 +32,11 @@ uv run pytest                     # the tests use TEST_DATABASE_URL from .env
 `FPL_SOURCE=fake` (the default in `.env.example`) serves synthetic fixtures instead of calling the
 FPL API.
 
+### Without Telegram
+
+The same advice for one team from the command line, with no token or database: see "Companion
+commands" in [core/README.md](core/README.md).
+
 ## Contributing
 
 Every change goes through a PR. CI runs ruff, pyright, the tests against a throwaway Postgres,

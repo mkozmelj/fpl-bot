@@ -11,7 +11,8 @@ core/
   pyproject.toml, uv.lock        uv project (Python 3.14, hashed lockfile)
   alembic.ini                    for the `alembic` CLI; URL comes from DATABASE_URL
   src/fplbot/
-    __main__.py                  `python -m fplbot [migrate | backtest]`
+    __main__.py                  `python -m fplbot [migrate | backtest]` and the
+                                 companion commands
     app.py                       composition root (FplBotApp): config + swappable edges
     config.py                    environment config
     clock.py                     Clock protocol (now, sleep) + SystemClock
@@ -40,6 +41,11 @@ core/
                                  public before a deadline), ratings.py (team-ratings seam),
                                  walk.py (walk-forward), evaluate.py, advice_grid.py, tune.py,
                                  report.py, cli.py
+    companion/                   `python -m fplbot squad | xp | captain | rivals | elite`: the
+                                 same advice from the command line, without Telegram or a
+                                 database (see "Companion commands"): cli.py, world.py (FPL
+                                 read into the model's input), squads.py, leagues.py,
+                                 elite.py (quick sample), report.py (wording), files.py
     optimisation/                Phase 3, empty
     advice/                      pure decisions (Gaps, Rivals, Price alert, captain.py,
                                  bench.py, mini_league.py: the Mini-league state and captain;
@@ -103,6 +109,33 @@ core/
 Dependency direction: `delivery -> advice -> prediction/optimisation -> store -> sources`, with
 `jobs` orchestrating all of them; `delivery` and `jobs` call `explain`, which uses only `store`.
 Only `delivery` knows about chats.
+
+## Companion commands
+
+Advice for one team from the command line, for a person or for Claude in a Claude Project. They
+need no Telegram, database, secrets or `.env`, only `fantasy.premierleague.com`,
+`football-data.co.uk` and `raw.githubusercontent.com`; the first is required, the others improve
+the model.
+
+```sh
+export FPL_TEAM_ID=1234567                  # or --team on each command
+uv run python -m fplbot squad               # best XI, bench order, Chips left, news
+uv run python -m fplbot captain --out Salah --in Saka   # with transfers made since the deadline
+uv run python -m fplbot xp --position MID --max-price 7.5
+uv run python -m fplbot xp Haaland Isak --model core
+uv run python -m fplbot rivals --league 501 --all
+uv run python -m fplbot elite --cohort 1k   # 1k, 10k or 100k; about 6 minutes for 300 managers
+```
+
+- **Squads are as of the last deadline.** FPL hides later transfers, so pass each one with
+  `--out` and `--in` (a name or FPL ID). After a Free Hit the Squad before it is used.
+- **Models:** `baseline` (the default, the model in use) ignores opponents, so its later
+  Gameweeks differ only by blanks, doubles and news. `core` allows for fixtures but hasn't passed
+  its backtest.
+- **Kept files:** finished Gameweeks, last season's totals and Elite samples go in
+  `.fpl-companion/` (git-ignored, `--data-dir` to move it). `captain` breaks ties with a kept
+  Elite sample of the last deadline.
+- **Politeness:** one request a second to FPL, as for the bot. Don't run several at once.
 
 ## Commands
 

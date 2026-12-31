@@ -49,6 +49,9 @@ _FPL_NAME_OF = {
     "sheffieldunited": "sheffieldutd",
     "nottmforest": "nottmforest",
     "nottinghamforest": "nottmforest",
+    "coventry": "coventrycity",
+    "hull": "hullcity",
+    "ipswich": "ipswichtown",
 }
 
 

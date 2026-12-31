@@ -209,7 +209,7 @@ def load_season(cache: Path, season: str) -> Season:
         fixtures=fixtures,
         history=history,
         matches=_matches(cache / football_data_path(season), clubs, season),
-        priors=_priors(players, previous),
+        priors=priors_from(players, previous),
     )
 
 
@@ -326,9 +326,11 @@ def _history(
     return tuple(history)
 
 
-def _priors(
+def priors_from(
     players: Iterable[Mapping[str, str]], previous: Iterable[Mapping[str, str]]
 ) -> dict[int, PriorIn]:
+    """Last season's totals (``players_raw.csv`` rows) by this season's Footballer ID, matched on
+    FPL's stable ``code``. ``players`` needs only ``id`` and ``code``."""
     by_code = {row["code"]: row for row in previous if row.get("code")}
     priors: dict[int, PriorIn] = {}
     for row in players:

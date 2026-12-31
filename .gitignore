@@ -7,6 +7,8 @@
 !/core/tests/fixtures/football-data/**/*.csv
 # The backtest's download cache and report (python -m fplbot backtest)
 .backtest-cache/
+# What the companion commands keep between runs (python -m fplbot squad ...)
+.fpl-companion/
 
 # Local env and secrets
 .env
