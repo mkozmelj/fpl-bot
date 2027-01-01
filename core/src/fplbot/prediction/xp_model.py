@@ -17,7 +17,7 @@ their fixtures (``xp_table.assemble``).
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 from fplbot.prediction.minutes import Minutes, MinutesModel
 from fplbot.prediction.scoring import Position, ScoringRules
@@ -272,12 +272,50 @@ def _points(
     rules: ScoringRules,
     s: XpSettings,
 ) -> PointComponents:
-    p = minutes.start_probability
-    if p <= 0 or minutes.minutes_if_started <= 0:
+    started = _played(
+        position,
+        rates,
+        goals,
+        minutes.start_probability,
+        minutes.minutes_if_started,
+        rules,
+        s,
+        started=True,
+    )
+    came_on = _played(
+        position,
+        rates,
+        goals,
+        minutes.substitute_probability,
+        minutes.minutes_if_substitute,
+        rules,
+        s,
+        started=False,
+    )
+    return PointComponents(
+        *(getattr(started, f.name) + getattr(came_on, f.name) for f in fields(PointComponents))
+    )
+
+
+def _played(
+    position: Position,
+    rates: Rates,
+    goals: FixtureGoals,
+    p: float,
+    minutes_played: float,
+    rules: ScoringRules,
+    s: XpSettings,
+    *,
+    started: bool,
+) -> PointComponents:
+    """The points of starting, or of coming off the bench, with probability ``p`` for
+    ``minutes_played``. A substitute never reaches 60 minutes: no clean sheet, 1 point for
+    playing."""
+    if p <= 0 or minutes_played <= 0:
         return PointComponents(0, 0, 0, 0, 0, 0, 0, 0, 0)
-    share = minutes.minutes_if_started / 90  # of a match, when he starts
+    share = minutes_played / 90  # of a match
     low, high = s.sixty_minutes_ramp
-    sixty = min(1.0, max(0.0, (minutes.minutes_if_started - low) / (high - low)))
+    sixty = min(1.0, max(0.0, (minutes_played - low) / (high - low))) if started else 0.0
     conceded = goals.conceded * share
     threshold = (
         rules.defensive_contribution_threshold.get(position)

@@ -164,7 +164,8 @@ def test_overrides_set_start_probability_and_minutes_if_started() -> None:
 
     row = table.fixtures[0]
     assert row.start_probability == 0.5
-    assert row.xmins == pytest.approx(30)
+    # 30 from starting, and a little from coming off the bench when he doesn't.
+    assert 30 < row.xmins < 31
 
 
 def test_start_probability_follows_recent_starts_news_and_congestion() -> None:
@@ -234,6 +235,59 @@ def test_a_finished_spell_out_of_the_side_does_not_count_against_starting() -> N
     assert start(8) > start(7) - 0.1  # fewer matches of evidence: nearer the prior
     assert start(9) < start(8) - 0.1
     assert start(10) < 0.3
+
+
+def test_a_regular_substitute_is_given_the_points_of_coming_on() -> None:
+    upcoming = [FixtureIn(id=111, gameweek=11, home_club_id=1, away_club_id=2)]
+    players = [FootballerIn(id=i, club_id=1, position="FWD") for i in (7, 8, 9)]
+    off_the_bench = [replace(row, starts=0, minutes=25) for row in regular_starter(8)]
+    ruled_out = replace(players[2], status="i", chance_of_playing_next_round=0)
+    table = core_xp(
+        snapshot(
+            [players[0], players[1], ruled_out],
+            upcoming,
+            regular_starter(7) + off_the_bench + off_the_bench_rows(9),
+        ),
+        (),
+    )
+    substitute = table.fixtures_of(8)[0]
+    assert substitute.start_probability < 0.15
+    assert 15 < substitute.xmins < 25  # comes on most weeks, for about 25 minutes
+    assert substitute.components is not None
+    assert 0.6 < substitute.components.appearance < 1.0  # 1 point, never the 60-minute 2
+    assert substitute.components.goals > 0
+    assert 0 < substitute.xp < table.fixtures_of(7)[0].xp
+    assert table.fixtures_of(9)[0].xp == 0  # injured: no bench either
+
+
+def off_the_bench_rows(footballer_id: int) -> list[GameweekStatsIn]:
+    return [replace(row, starts=0, minutes=25) for row in regular_starter(footballer_id)]
+
+
+def test_coming_off_the_bench_straight_after_a_spell_out_is_easing_back() -> None:
+    upcoming = [FixtureIn(id=111, gameweek=11, home_club_id=1, away_club_id=2)]
+    players = [FootballerIn(id=i, club_id=1, position="FWD") for i in (8, 9)]
+
+    def back_in_gw8(footballer_id: int) -> list[GameweekStatsIn]:
+        """A starter to GW3, out GW4 to GW7, on as a substitute in GW8, starting since."""
+        eased = [
+            replace(row, starts=0, minutes=20) for row in regular_starter(8, gameweeks=range(8, 9))
+        ]
+        return (
+            regular_starter(footballer_id, gameweeks=range(1, 4))
+            + [replace(row, footballer_id=footballer_id) for row in eased]
+            + regular_starter(footballer_id, gameweeks=range(9, NEXT))
+        )
+
+    # 9 was never out: the same GW8 off the bench is the manager's choice.
+    benched_once = [
+        replace(row, starts=0, minutes=20) if row.gameweek == 8 else row
+        for row in regular_starter(9, gameweeks=range(4, NEXT))
+    ]
+    table = core_xp(snapshot(players, upcoming, back_in_gw8(8) + benched_once), ())
+    assert (
+        table.fixtures_of(8)[0].start_probability > table.fixtures_of(9)[0].start_probability + 0.02
+    )
 
 
 def scorer(footballer_id: int, gameweeks: range) -> list[GameweekStatsIn]:

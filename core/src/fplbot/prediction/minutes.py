@@ -36,16 +36,25 @@ class Minutes:
     usual_minutes_if_started: float
     start_probability: float
     minutes_if_started: float
+    # Coming off the bench: the chance of it (not given that he is a substitute: over the whole
+    # fixture, so it and ``start_probability`` sum to at most 1) and the minutes it brings.
+    substitute_probability: float = 0.0
+    minutes_if_substitute: float = 0.0
 
     @property
     def xmins(self) -> float:
-        return self.start_probability * self.minutes_if_started
+        return (
+            self.start_probability * self.minutes_if_started
+            + self.substitute_probability * self.minutes_if_substitute
+        )
 
 
 @dataclass(frozen=True)
 class _Role:
     start_rate: float
     minutes_if_started: float
+    substitute_rate: float  # of the matches he does not start, the share he comes on in
+    minutes_if_substitute: float
 
 
 class MinutesModel:
@@ -102,7 +111,19 @@ class MinutesModel:
                     start = _probability(start + override.start_probability_change)
                 if override.minutes_change is not None:
                     minutes = _minutes(minutes + override.minutes_change)
-        return Minutes(usual, role.minutes_if_started, start, minutes)
+        # Fit to play but not starting, he comes on at his usual rate. News and overrides that
+        # lower his start probability count as doubt about his fitness, not about his place.
+        fit = (
+            min(1.0, start / usual)
+            if usual > 0
+            else availability(footballer, fixture.gameweek - self._next, s)
+        )
+        if minutes <= 0:  # overridden to no minutes
+            fit = 0.0
+        substitute = max(0.0, fit - start) * role.substitute_rate
+        return Minutes(
+            usual, role.minutes_if_started, start, minutes, substitute, role.minutes_if_substitute
+        )
 
     def _role(
         self,
@@ -112,7 +133,7 @@ class MinutesModel:
         prior: PriorIn | None,
     ) -> _Role:
         s = self._settings
-        starts = matches = minutes = 0.0
+        starts = matches = minutes = came_on = substitute_minutes = 0.0
         for k, gw in enumerate(window):
             row = stats.get((footballer.id, gw))
             played = self._club_fixtures.get((footballer.club_id, gw), 0)
@@ -125,6 +146,9 @@ class MinutesModel:
             if row is not None and _starts(row) > 0:
                 starts += weight * _starts(row)
                 minutes += weight * row.minutes
+            elif row is not None and row.minutes > 0:
+                came_on += weight
+                substitute_minutes += weight * row.minutes
         prior_rate = _prior_start_rate(prior, s)
         start_rate = (starts + s.start_prior_matches * prior_rate) / (
             matches + s.start_prior_matches
@@ -133,7 +157,18 @@ class MinutesModel:
         minutes_if_started = (minutes + s.minutes_prior_starts * usual_minutes) / (
             starts + s.minutes_prior_starts
         )
-        return _Role(min(1.0, start_rate), min(90.0, minutes_if_started))
+        substitute_rate = (
+            came_on + s.substitute_prior_matches * s.substitute_rate[footballer.position]
+        ) / (max(0.0, matches - starts) + s.substitute_prior_matches)
+        minutes_if_substitute = (
+            substitute_minutes + s.substitute_prior_appearances * s.minutes_if_substitute
+        ) / (came_on + s.substitute_prior_appearances)
+        return _Role(
+            min(1.0, start_rate),
+            min(90.0, minutes_if_started),
+            min(1.0, substitute_rate),
+            min(90.0, minutes_if_substitute),
+        )
 
     def _congested(self, club_id: int, fixture: FixtureIn) -> bool:
         if fixture.kickoff is None:
@@ -211,16 +246,23 @@ def _absences(
     """The (Footballer, Gameweek) pairs inside a finished spell out of the side: at least
     ``spell`` Gameweeks in a row in which his club played and he did not, followed by one in
     which he played. Such a spell is an injury, a suspension or time before he joined, not
-    the manager's choice. A spell still running is kept: if he is injured FPL's news says so,
-    and if he is not, he is simply not being picked."""
+    the manager's choice. Nor are the Gameweeks straight after it in which he only came off
+    the bench: he is being eased back, up to his first start. A spell still running is kept:
+    if he is injured FPL's news says so, and if he is not, he is simply not being picked."""
     absent: set[tuple[int, int]] = set()
     for footballer in footballers:
         run: list[int] = []
+        easing = False
         for gw in recorded:  # oldest first
             row = stats.get((footballer.id, gw))
             if row is not None and row.minutes > 0:
                 if len(run) >= spell:
                     absent.update((footballer.id, missed) for missed in run)
+                    easing = _starts(row) == 0
+                elif easing and _starts(row) > 0:
+                    easing = False
+                if easing:  # back, but only off the bench so far
+                    absent.add((footballer.id, gw))
                 run = []
             elif club_fixtures.get((footballer.club_id, gw), 0) > 0:
                 run.append(gw)

@@ -84,6 +84,15 @@ class XpSettings:
         default_factory=lambda: _by_position(90.0, 84.0, 76.0, 74.0)
     )
     minutes_prior_starts: float = 2.0  # pseudo-starts pulling minutes-if-started to its prior
+    # Off the bench: of the matches he does not start, the share he comes on in (the prior, and
+    # the pseudo-matches pulling his own share toward it), and the minutes that brings (the
+    # prior, and the pseudo-appearances pulling his own toward it).
+    substitute_rate: Mapping[Position, float] = field(
+        default_factory=lambda: _by_position(0.0, 0.2, 0.3, 0.3)
+    )
+    substitute_prior_matches: float = 2.0
+    minutes_if_substitute: float = 20.0
+    substitute_prior_appearances: float = 2.0
     # Start rate times 1 - rotation_strength * (1 - lineup stability), where stability is the
     # share of a club's recent starts taken by its 11 most-used starters.
     rotation_strength: float = 0.5
