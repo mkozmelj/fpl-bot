@@ -197,12 +197,23 @@ async def test_after_a_free_hit_the_squad_before_it_is_used(companion: Companion
 
 
 async def test_xp_lists_the_best_that_pass_the_filters(companion: Companion) -> None:
-    reply = await companion.ask("xp", "--position", "mid", "--top", "2")
+    reply = await companion.ask("xp", "--position", "mid", "--top", "2", "--model", "baseline")
     rows = [line for line in reply.splitlines() if line.startswith("MID")]
     assert [row.split()[1] for row in rows] == ["Fakesson", "Passmore"]
     assert "6.0" in rows[0]
     assert "GW11" in reply
-    assert "baseline doesn't look at opponents" in reply
+
+
+async def test_core_is_the_default_model_and_baseline_the_second_opinion(
+    companion: Companion,
+) -> None:
+    default = await companion.ask("xp", "--top", "1")
+    assert "xP model: core." in default
+    assert "doesn't look at opponents" not in default
+
+    baseline = await companion.ask("xp", "--top", "1", "--model", "baseline")
+    assert "xP model: baseline." in baseline
+    assert "baseline doesn't look at opponents" in baseline
 
 
 async def test_chances_lists_who_is_behind_and_who_is_ahead_of_his_chances(
@@ -292,7 +303,7 @@ async def test_fpl_refusing_stops_the_command(companion: Companion) -> None:
 async def test_rivals_compares_with_the_nearest(companion: Companion) -> None:
     for rival in (3001, 3002, 3004, 1002):
         companion.fpl.respond(f"entry/{rival}/event/10/picks/", picks(TEMPLATE, captain=212))
-    reply = await companion.ask("rivals", "--team", "1001")
+    reply = await companion.ask("rivals", "--team", "1001", "--model", "baseline")
     assert "Office League:" in reply
     assert "YOU  captain Fakesson" in line_with(reply, "Alex's Aces")
     assert "(+28)" in line_with(reply, "Dave's Dynamos")

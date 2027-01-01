@@ -154,7 +154,7 @@ def xp_report(world: World, footballers: Sequence[FplFootballer]) -> str:
     if world.xp.model == "baseline":
         lines.append(
             "The baseline doesn't look at opponents, only at blanks, doubles and news. "
-            "--model core does, but hasn't passed its backtest."
+            "The default, core, does, and passed the corrected backtest (evidence moderate)."
         )
     return "\n".join([*lines, *_news((f.id for f in footballers), world)])
 

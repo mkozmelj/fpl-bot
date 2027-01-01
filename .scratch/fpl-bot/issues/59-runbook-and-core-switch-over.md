@@ -20,3 +20,5 @@
 ## Answer
 
 Implemented on the integration branch `spec-43-phase-2` (merged in 3206561; review fix-ups in fa74173). Tests live in `core/tests/`. The backtest bar was not met in either season, so there is no switch-over PR and advice stays on the Baseline; the figures are in `docs/runbook-secrets.md`, "Results so far".
+
+**Update, 2027-01-01:** that backtest read an `ep_next` recorded after each deadline. Core passed the corrected backtest (evidence moderate) and is now the model in use.

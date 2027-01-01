@@ -123,7 +123,7 @@ export FPL_TEAM_ID=1234567                  # or --team on each command
 uv run python -m fplbot squad               # best XI, bench order, Chips left, news
 uv run python -m fplbot captain --out Salah --in Saka   # with transfers made since the deadline
 uv run python -m fplbot xp --position MID --max-price 7.5
-uv run python -m fplbot xp Haaland Isak --model core
+uv run python -m fplbot xp Haaland Isak --model baseline   # second opinion; core is the default
 uv run python -m fplbot chances --last 6    # goals and assists against xG and xA; or --season
 uv run python -m fplbot rivals --league 501 --all
 uv run python -m fplbot elite               # 1,000 of the top 10k: about 25 minutes, once a Gameweek
@@ -133,9 +133,10 @@ uv run python -m fplbot elite --cohort 1k   # 1k, 10k or 100k
 
 - **Squads are as of the last deadline.** FPL hides later transfers, so pass each one with
   `--out` and `--in` (a name or FPL ID). After a Free Hit the Squad before it is used.
-- **Models:** `baseline` (the default, the model in use) ignores opponents, so its later
-  Gameweeks differ only by blanks, doubles and news. `core` allows for fixtures but hasn't passed
-  its backtest.
+- **Models:** `core` (the default, the model in use) allows for opponents. It passed the
+  corrected backtest, evidence moderate (`docs/runbook-secrets.md`, "Results so far").
+  `--model baseline` is the second opinion: it ignores opponents, so its later Gameweeks differ
+  only by blanks, doubles and news.
 - **Chances:** `chances` lists who has returned at least a goal or assist less than FPL's
   expected goals and assists (of at least 1.5), and who at least one more: the first to keep in
   sight, the second likely to cool. It takes `xp`'s `--position`, `--club` and `--max-price`.
