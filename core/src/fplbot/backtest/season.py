@@ -4,7 +4,8 @@ deadline.
 ``load_season`` parses the cached files into a ``Season``: the whole season with hindsight.
 ``view_before`` cuts it down to a ``SeasonView``, the only thing predictions ever see:
 
-- the Footballers listed at the deadline (club, position, FPL's ``ep_next`` for the Gameweek);
+- the Footballers listed at the deadline (club, position, and as ``ep_next`` FPL's expected
+  points recorded for the Gameweek before, per fixture: see below);
 - the fixture schedule, without scores (the history has only the final list, so later
   postponements and doubles show: the one thing in a view that was not public then);
 - the per-Gameweek stats of finished Gameweeks only (before the predicted one);
@@ -15,9 +16,13 @@ deadline.
 
 vaastav's files (https://github.com/vaastav/Fantasy-Premier-League, ``data/<season>/``):
 ``gws/merged_gw.csv`` has one row per Footballer per fixture, with FPL's expected points for
-that Gameweek as ``xP``; ``players_raw.csv`` the season's Footballers and totals (``code`` is
-FPL's stable ID across seasons); ``teams.csv`` and ``fixtures.csv`` the clubs and schedule.
-The football-data.co.uk CSV is parsed by ticket 46's ``sources.football_data.matches_in``.
+that Gameweek as ``xP``. That column was recorded once the Gameweek was under way or over and
+moves with the Gameweek's own points (``recorded_ep_next_check`` in ``evaluate.py`` measures
+it; vaastav's README warns of the look-ahead), so a deadline's view never reads its own
+Gameweek's ``xP``: it reads the Gameweek before's, which was public by then. ``players_raw.csv``
+the season's Footballers and totals (``code`` is FPL's stable ID across seasons); ``teams.csv``
+and ``fixtures.csv`` the clubs and schedule. The football-data.co.uk CSV is parsed by ticket
+46's ``sources.football_data.matches_in``.
 """
 
 import csv
@@ -144,25 +149,30 @@ class SeasonView:
 def view_before(season: Season, gameweek: int) -> SeasonView:
     deadline = season.deadline(gameweek)
     clubs: dict[int, int] = {}
-    ep_next: dict[int, float | None] = {}
+    ep_next: dict[int, float] = {}
     club_xg: defaultdict[tuple[int, int], float] = defaultdict(float)
     for row in sorted(season.history, key=lambda r: r.gameweek):
         if row.gameweek <= gameweek:
             clubs[row.footballer_id] = row.club_id  # listed by then, at his latest club
-        if row.gameweek == gameweek:
-            ep_next[row.footballer_id] = row.ep_next
+        if row.gameweek == gameweek - 1 and row.ep_next is not None:
+            # Per fixture: he may have had two fixtures then and one now, or the other way round
+            ep_next[row.footballer_id] = row.ep_next / max(
+                1, season.club_fixtures(row.club_id, row.gameweek)
+            )
         if row.gameweek < gameweek and row.stats.expected_goals is not None:
             club_xg[row.gameweek, row.club_id] += row.stats.expected_goals
     if not any(ep_next.values()):
         # vaastav writes xP 0.0 for everyone in Gameweeks it failed to record (most of 2025/26):
-        # that is a missing ep_next, not FPL expecting nothing.
+        # that is a missing ep_next, not FPL expecting nothing. Gameweek 1 has none before it.
         ep_next = {}
     footballers = tuple(
         FootballerIn(
             id=footballer_id,
             club_id=club_id,
             position=season.positions[footballer_id],
-            ep_next=ep_next.get(footballer_id),
+            ep_next=_for_gameweek(
+                ep_next.get(footballer_id), season.club_fixtures(club_id, gameweek)
+            ),
         )
         for footballer_id, club_id in sorted(clubs.items())
     )
@@ -179,6 +189,10 @@ def view_before(season: Season, gameweek: int) -> SeasonView:
         matches=tuple(m for m in season.matches if m.kickoff + MATCH_OVER_AFTER <= deadline),
         priors=season.priors,
     )
+
+
+def _for_gameweek(per_fixture: float | None, fixtures: int) -> float | None:
+    return None if per_fixture is None else per_fixture * fixtures
 
 
 # --- Loading the cached files ---

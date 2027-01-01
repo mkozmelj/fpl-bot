@@ -4,8 +4,10 @@ what was public then (a ``SeasonView``), with every predictor the report compare
 - **Core**: ``core_xp`` on a snapshot built from the view, with expected goals from the
   ``TeamRatings`` seam.
 - **Baseline**: ``baseline_xp`` on the same snapshot.
-- **ep_next**: FPL's expected points for the deadline's Gameweek; later Gameweeks repeat its
-  per-fixture value for each of the club's fixtures.
+- **ep_next**: FPL's expected points as the view has them (recorded for the Gameweek before,
+  scaled to the deadline's fixtures); later Gameweeks repeat the per-fixture value for each of
+  the club's fixtures.
+- **Core and Baseline, 50/50**: the mean of the two, when the Baseline is computed.
 - **Last-5 average**: average points over the last 5 finished Gameweeks (no row counts as 0),
   per club fixture in each predicted Gameweek.
 
@@ -29,7 +31,8 @@ CORE = "Core"
 BASELINE = "Baseline"
 EP_NEXT = "ep_next"
 LAST_5 = "Last-5 average"
-PREDICTORS = (CORE, BASELINE, EP_NEXT, LAST_5)
+BLEND = "Core and Baseline, 50/50"
+PREDICTORS = (CORE, BASELINE, BLEND, EP_NEXT, LAST_5)
 LONGEST_HORIZON = 8  # the longest horizon reported
 LAST_N = 5
 
@@ -44,8 +47,8 @@ class Forecast:
     points: Mapping[str, Mapping[int, tuple[float, ...]]]
     # The Core model's start probability in the deadline's Gameweek (0 in a blank)
     start_probability: Mapping[int, float]
-    # False when the history has no ``ep_next`` for the deadline's Gameweek, so the comparison
-    # the bar rests on can't be made there
+    # False when the history has no ``ep_next`` public before the deadline (none recorded for the
+    # Gameweek before, or Gameweek 1), so the comparison the bar rests on can't be made there
     ep_next_published: bool = True
 
 
@@ -87,6 +90,10 @@ def forecast(
     points: dict[str, Mapping[int, tuple[float, ...]]] = {CORE: _table_points(core)}
     if baseline:
         points[BASELINE] = _table_points(baseline_xp(snapshot, (), settings))
+        points[BLEND] = {
+            f: tuple((c + b) / 2 for c, b in zip(xp, points[BASELINE][f], strict=True))
+            for f, xp in points[CORE].items()
+        }
     fixtures = Counter[tuple[int, int]]()
     for f in view.fixtures:
         fixtures[f.home_club_id, f.gameweek] += 1

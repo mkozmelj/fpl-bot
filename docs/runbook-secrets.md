@@ -186,16 +186,38 @@ Reading the report:
 - 2024/25 is the **tuning season**: judge changes to
   `core/src/fplbot/prediction/settings.py` on it. 2025/26 is the **check season**: don't tune on
   it, or it stops being a check.
-- **Left-out Gameweeks:** the history has no `ep_next` for some, mostly in 2025/26. See how many
-  deadlines were scored before trusting a narrow result.
-- The Baseline, the last-5 average, the 3, 5 and 8 Gameweek horizons, the points buckets and the
-  captain and bench tables are context, not part of the bar. The history has no FPL news per
-  Gameweek, so the Core model and the Baseline see none, while `ep_next` already includes it.
+- **`ep_next` is a week old.** The history's `ep_next` for a Gameweek was recorded after its
+  deadline and moves with that Gameweek's points ("How this was measured" in the report shows
+  the check), so each deadline reads the one recorded for the Gameweek before. That is staler
+  than what FPL showed at the deadline, so the live `ep_next` and the live Baseline are likely
+  to do somewhat better than in the report: `/accuracy xp` is the live check.
+- **Left-out Gameweeks:** Gameweek 1, and those after a Gameweek the history has no `ep_next`
+  for, mostly in 2025/26. See how many deadlines were scored before trusting a narrow result.
+- The Baseline, the 50/50 blend, the last-5 average, the Picks table (the points of each
+  predictor's top 30), the 3, 5 and 8 Gameweek horizons, the points buckets and the captain and
+  bench tables are context, not part of the bar. The history has no FPL news per Gameweek, so
+  the Core model and the Baseline see none beyond what a week-old `ep_next` carries.
 
 ### Results so far
 
-2 December 2026, default settings: **bar not met in either season**, so advice stays on the
-**Baseline**. Next Gameweek:
+1 January 2027, default settings, with the `ep_next` public before each deadline: **bar met in
+both seasons**. The model in use has not been changed: that is the switch-over checklist below,
+and the owner's call. Next Gameweek:
+
+| Season | Deadlines scored | Core MAE | `ep_next` MAE | Core rank correlation | `ep_next` rank correlation |
+|---|---:|---:|---:|---:|---:|
+| 2024/25 (tuning) | 34 of 38 | 1.864 | 2.189 | 0.371 | 0.285 |
+| 2025/26 (check) | 10 of 38 | 1.933 | 2.260 | 0.363 | 0.262 |
+
+The Baseline: MAE 2.096 and 2.202, rank correlation 0.315 and 0.289. The Core model's top 30
+picks averaged 4.52 and 4.39 points in the next Gameweek against the Baseline's 4.12 and 3.95,
+and 20.7 and 20.4 over five Gameweeks against 18.7 and 18.7. Read these with the two limits
+above: a week-old `ep_next`, and only 10 deadlines in the check season.
+
+2 December 2026, default settings: bar not met in either season. **These figures are
+superseded:** they read each Gameweek's own `ep_next`, which the history recorded after the
+deadline, so `ep_next` and the Baseline (half `ep_next`) were scored on a forecast that already
+knew part of the result. Next Gameweek:
 
 | Season | Deadlines scored | Core MAE | `ep_next` MAE | Core rank correlation | `ep_next` rank correlation |
 |---|---:|---:|---:|---:|---:|
