@@ -10,7 +10,7 @@ import pytest
 
 from fplbot.__main__ import main
 from fplbot.backtest import cli as backtest_cli
-from fplbot.backtest.evaluate import Buckets, Score, buckets, score
+from fplbot.backtest.evaluate import Buckets, Score, buckets, picks, recorded_ep_next_check, score
 from fplbot.backtest.season import HistoryRow, Season, SeasonView, load_season
 from fplbot.backtest.walk import Forecast, walk_forward
 from fplbot.prediction.snapshot import FixtureIn, GameweekStatsIn
@@ -60,10 +60,15 @@ def test_report_says_the_fixture_list_is_the_final_one(report: str) -> None:
 
 def test_deadlines_without_ep_next_are_left_out_of_the_scores(report: str) -> None:
     tuning, check = report.split("## 2024/25 (tuning season)")[1].split("## 2025/26")
-    assert "10 deadlines walked forward; all 10 scored." in tuning
+    # A deadline reads the ``ep_next`` recorded for the Gameweek before: Gameweek 1 has none,
+    # and Gameweek 5 follows the one the history failed to record.
     assert (
         "10 deadlines walked forward; 9 scored. Left out, as the history has no `ep_next` "
-        "for them: Gameweek 4." in check
+        "public before them: Gameweek 1." in tuning
+    )
+    assert (
+        "10 deadlines walked forward; 8 scored. Left out, as the history has no `ep_next` "
+        "public before them: Gameweeks 1, 5." in check
     )
 
 
@@ -74,10 +79,88 @@ def test_report_scores_every_predictor_at_the_next_gameweek_and_each_horizon(rep
         "| Predictor | MAE | Rank correlation | Scored | MAE, 0-2 points | MAE, 3+ points |"
         in lines
     )
-    for predictor in ("Core", "Baseline", "`ep_next`", "Last-5 average"):
+    predictors = ("Core", "Baseline", "Core and Baseline, 50/50", "`ep_next`", "Last-5 average")
+    for predictor in predictors:
         assert sum(line.startswith(f"| {predictor} | ") for line in lines) == 2
-        for horizon in (3, 5, 8):
+        for horizon in (3, 8):
             assert sum(line.startswith(f"| {horizon} | {predictor} | ") for line in lines) == 2
+        # 1 and 5 Gameweeks are also the Picks table's rows (5 is in both tables)
+        assert sum(line.startswith(f"| 1 | {predictor} | ") for line in lines) == 2
+        assert sum(line.startswith(f"| 5 | {predictor} | ") for line in lines) == 4
+
+
+def test_report_scores_each_predictors_top_picks(report: str) -> None:
+    assert report.count("### Picks") == 2
+    assert (
+        "| Gameweeks | Predictor | Top 30, mean points | Rank correlation, top 150 | Deadlines |"
+        in report.splitlines()
+    )
+    assert "the Core model's top 30 outscored the Baseline's at " in report
+
+
+def test_top_picks_are_scored_whether_or_not_they_played() -> None:
+    kickoff = datetime(2025, 8, 16, 14, tzinfo=UTC)
+    ids = range(1, 41)
+    season = Season(
+        season="2025-26",
+        last_gameweek=1,
+        clubs={1: "Northbridge", 2: "Eastvale"},
+        positions=dict.fromkeys(ids, "MID"),
+        fixtures=(FixtureIn(1, 1, home_club_id=1, away_club_id=2, kickoff=kickoff),),
+        history=tuple(
+            HistoryRow(
+                f,
+                1,
+                club_id=1,
+                ep_next=None,
+                # Footballers 1 to 10 didn't play; the rest scored their own number
+                stats=GameweekStatsIn(f, 1, total_points=0 if f <= 10 else f, minutes=90),
+            )
+            for f in ids
+        ),
+        matches=(),
+        priors={},
+    )
+    forecast = Forecast(
+        gameweek=1,
+        gameweeks=(1,),
+        # One rates the 30 who scored highest, the other the 30 lowest-numbered
+        points={
+            "Core": {f: (float(f),) for f in ids},
+            "Baseline": {f: (float(-f),) for f in ids},
+        },
+        start_probability={},
+    )
+
+    core = picks(season, [forecast], "Core", 1)
+    baseline = picks(season, [forecast], "Baseline", 1)
+
+    assert core is not None
+    assert baseline is not None
+    assert core.top_points == sum(range(11, 41)) / 30
+    assert baseline.top_points == sum(range(11, 31)) / 30  # ten of its picks scored nothing
+    assert core.per_deadline == (core.top_points,)
+    assert picks(season, [forecast], "Core", 5) is None  # no complete 5-Gameweek window
+
+
+def test_the_look_ahead_check_shows_an_ep_next_recorded_after_its_gameweek(
+    tmp_path: Path,
+) -> None:
+    def record_after_the_gameweek(row: dict[str, object]) -> None:
+        row["xP"] = f"{float(str(row['xP'])) + 2 * int(str(row['total_points'])):.1f}"
+
+    write_season(tmp_path / "before", "2025-26")
+    write_season(tmp_path / "after", "2025-26", alter_history=record_after_the_gameweek)
+
+    before = recorded_ep_next_check(load_season(tmp_path / "before", "2025-26"))
+    after = recorded_ep_next_check(load_season(tmp_path / "after", "2025-26"))
+
+    assert before.rows == after.rows > 0
+    assert before.same_gameweek is not None
+    assert after.same_gameweek is not None
+    assert after.next_gameweek is not None
+    assert after.same_gameweek > before.same_gameweek
+    assert after.same_gameweek > after.next_gameweek + 0.2
 
 
 def test_report_shows_the_captain_and_bench_settings_around_their_defaults(report: str) -> None:
@@ -165,7 +248,7 @@ def test_no_data_after_a_deadline_reaches_that_gameweeks_forecast(tmp_path: Path
                 yellow_cards=1,
                 defensive_contribution=20,
             )
-        if gw > gameweek:  # FPL's expected points published after the deadline
+        if gw >= gameweek:  # the history's xP for a Gameweek was recorded after its deadline
             row["xP"] = "12.5"
 
     def rewrite_late_results(row: dict[str, object]) -> None:

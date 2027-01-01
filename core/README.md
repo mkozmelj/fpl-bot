@@ -225,11 +225,14 @@ No secrets, database or bot configuration. The first run downloads vaastav's per
 `.backtest-cache/` (git-ignored; `--cache-dir` moves it, `--offline` never downloads). It walks
 each season forward, so a Gameweek's forecast reads only what was public before its deadline
 (except that the fixture list is the final one: the history has no other),
-and scores the Core model, the Baseline, `ep_next` and the last-5 average. The report opens with
+and scores the Core model, the Baseline, their 50/50 blend, `ep_next` and the last-5 average,
+on everyone who appeared and on each predictor's top 30 picks. vaastav's `xP` for a Gameweek
+was recorded after its deadline and moves with that Gameweek's points, so a deadline reads the
+`ep_next` recorded for the Gameweek before (the report shows the check). The report opens with
 a "bar met / bar not met" line per season for the Core switch-over PR. 2024/25 is the tuning
 season, 2025/26 the untouched check: tune only on 2024/25. vaastav has no `ep_next` (`xP` 0.0)
-for most 2025/26 Gameweeks; those deadlines are left out of every score and the report lists
-them. Never commit the cache or any CSV from it: CI fails on a tracked CSV (other than the
+for most 2025/26 Gameweeks; deadlines with none recorded the Gameweek before, and Gameweek 1,
+are left out of every score and the report lists them. Never commit the cache or any CSV from it: CI fails on a tracked CSV (other than the
 synthetic `tests/fixtures/football-data/` fixture). Tests (`tests/test_backtest.py`) write a tiny
 synthetic season into a temporary cache and run the CLI offline.
 
