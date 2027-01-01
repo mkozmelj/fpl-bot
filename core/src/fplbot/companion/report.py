@@ -247,6 +247,8 @@ def elite_report(
     captains = sorted(figures.footballers.items(), key=lambda kv: (-kv[1].captain, kv[0]))[:5]
     named = [f"{world.name(f)} {_percent(s.captain)}" for f, s in captains if s.captain > 0]
     lines += ["", f"Captains: {', '.join(named)}", f"Chips: {_chips(figures.chips)}"]
+    if figures.chips.get(FREE_HIT):
+        lines.append("Free Hit teams are counted with the Squad before it, which they go back to.")
     if yours is not None:
         lines += _gap(world, yours[1], f"the top {figures.cohort}")
     return "\n".join(lines)

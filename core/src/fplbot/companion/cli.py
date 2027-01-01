@@ -16,7 +16,14 @@ from fplbot.advice.gap import Shares, shares_of
 from fplbot.backtest.files import PoliteDownloader
 from fplbot.clock import Clock, SystemClock
 from fplbot.companion import report
-from fplbot.companion.elite import COHORTS, DEFAULT_SAMPLE, Draw, random_draw, sample_elite
+from fplbot.companion.elite import (
+    COHORTS,
+    DEFAULT_SAMPLE,
+    Draw,
+    KeptSample,
+    random_draw,
+    sample_elite,
+)
 from fplbot.companion.files import DEFAULT_DATA_DIR, DataDir
 from fplbot.companion.leagues import chosen_league, rival_view
 from fplbot.companion.squads import AdvisedSquad, advised_squad, chips_left, find, with_transfers
@@ -132,13 +139,15 @@ async def _figures(
     world: World,
     gameweek: int,
 ) -> EliteFigures:
-    """The cohort's sample at the last deadline: the kept one if it is big enough, else new."""
+    """The cohort's sample at the last deadline: the Squads kept, and as many more as
+    ``--sample`` asks for."""
     cohort: str = args.cohort
-    target = min(args.sample, COHORTS[cohort])
-    kept = files.elite(world.season, gameweek, cohort)
-    if kept is not None and not args.refresh and kept.target_size >= target and not kept.partial:
-        return kept
-    figures = await sample_elite(fpl, cohort, gameweek, target, progress=_say, draw=edges.draw)
+    kept = KeptSample(files, world.season, gameweek, cohort)
+    if args.refresh:
+        kept.clear()
+    figures = await sample_elite(
+        fpl, cohort, gameweek, args.sample, kept, progress=_say, draw=edges.draw
+    )
     files.save_elite(world.season, figures)
     return figures
 
@@ -213,8 +222,15 @@ def _parser() -> argparse.ArgumentParser:
     rivals.add_argument("--all", action="store_true", help="the whole table page, not the nearest")
     elite = commands.add_parser("elite", parents=[common, squad], help="what top managers do")
     elite.add_argument("--cohort", choices=tuple(COHORTS), default="10k")
-    elite.add_argument("--sample", type=_positive, default=DEFAULT_SAMPLE, help="managers to read")
-    elite.add_argument("--refresh", action="store_true", help="sample again even if kept")
+    elite.add_argument(
+        "--sample",
+        type=_positive,
+        default=DEFAULT_SAMPLE,
+        help="managers in the sample; the cohort's size reads every team",
+    )
+    elite.add_argument(
+        "--refresh", action="store_true", help="drop the kept Squads and sample again"
+    )
     return parser
 
 

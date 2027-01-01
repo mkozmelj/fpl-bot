@@ -310,7 +310,9 @@ async def test_elite_samples_once_and_captain_uses_it(companion: Companion) -> N
     captain_reply = await companion.ask("captain", "--team", "1001")
     assert "top 1k captain" in line_with(captain_reply, "1.")
     kept = (companion.data_dir / "2026-27/elite/gw10-1k.json").read_text()
-    assert "5000" not in json.dumps(json.loads(kept))  # no sampled manager is kept
+    assert "5000" not in json.dumps(json.loads(kept))  # the figures name no sampled team
+    squads = (companion.data_dir / "2026-27/elite/gw10-1k-squads.jsonl").read_text()
+    assert [json.loads(line)["entry"] for line in squads.splitlines()] == list(range(5000, 5016))
 
 
 async def test_elite_without_a_team_shows_no_gap(companion: Companion) -> None:
@@ -322,16 +324,52 @@ async def test_elite_without_a_team_shows_no_gap(companion: Companion) -> None:
     assert "differ" not in reply
 
 
-async def test_elite_stopping_half_way_is_marked_and_sampled_again(companion: Companion) -> None:
+def sampled_teams(companion: Companion, since: int = 0) -> list[str]:
+    return [p for p in companion.fpl.requested_paths[since:] if p.startswith("entry/50")]
+
+
+async def test_elite_stopped_half_way_resumes_and_a_larger_sample_adds_to_it(
+    companion: Companion,
+) -> None:
     script_overall_league(companion)
-    for entry in range(5000, 5008):
+    for entry in range(5000, 5012):
         response = picks(TEMPLATE, captain=212) if entry < 5005 else FplResponse(403)
         companion.fpl.respond(f"entry/{entry}/event/10/picks/", response)
     argv = ("elite", "--cohort", "1k", "--sample", "8")
     assert "5 managers sampled, stopped early" in await companion.ask(*argv)
-    companion.fpl.respond("entry/5000/event/10/picks/", FplResponse(403))
-    with pytest.raises(FplBlocked):  # too few to publish
-        await companion.ask(*argv)
+    for entry in range(5000, 5012):  # a kept Squad is not read again: it would now fail
+        response = FplResponse(403) if entry < 5005 else picks(TEMPLATE, captain=212)
+        companion.fpl.respond(f"entry/{entry}/event/10/picks/", response)
+    requests = len(companion.fpl.requests)
+    reply = await companion.ask(*argv)
+    assert "8 managers sampled, shares" in reply
+    assert len(sampled_teams(companion, requests)) == 3
+    requests = len(companion.fpl.requests)
+    assert "12 managers sampled, shares" in await companion.ask(*argv[:-1], "12")
+    assert len(sampled_teams(companion, requests)) == 4
+    standings = [p for p in companion.fpl.requested_paths if p.startswith("leagues-classic/314")]
+    assert len(standings) == 1  # the standings page is kept too
+    with pytest.raises(FplBlocked):  # --refresh drops the kept Squads
+        await companion.ask(*argv, "--refresh")
+
+
+async def test_elite_with_too_few_read_is_not_published(companion: Companion) -> None:
+    script_overall_league(companion)
+    companion.fpl.respond("entry/5000/event/10/picks/", picks(TEMPLATE, captain=212))
+    companion.fpl.respond("entry/5001/event/10/picks/", FplResponse(403))
+    with pytest.raises(FplBlocked):
+        await companion.ask("elite", "--cohort", "1k", "--sample", "8")
+
+
+async def test_elite_counts_a_free_hit_team_with_the_squad_before_it(companion: Companion) -> None:
+    script_overall_league(companion)
+    companion.fpl.respond("entry/5000/event/10/picks/", picks(SQUAD, captain=102, chip="freehit"))
+    companion.fpl.respond("entry/5000/event/9/picks/", picks(TEMPLATE, captain=212))
+    companion.fpl.respond("entry/5001/event/10/picks/", picks(TEMPLATE, captain=212))
+    reply = await companion.ask("elite", "--cohort", "1k", "--sample", "2")
+    assert "Captains: Strikewell 100%" in reply
+    assert "Chips: Free Hit 50%" in reply
+    assert "Free Hit teams are counted with the Squad before it" in reply
 
 
 @pytest.mark.parametrize(

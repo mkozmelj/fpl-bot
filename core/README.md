@@ -45,7 +45,7 @@ core/
                                  same advice from the command line, without Telegram or a
                                  database (see "Companion commands"): cli.py, world.py (FPL
                                  read into the model's input), squads.py, leagues.py,
-                                 elite.py (quick sample), report.py (wording), files.py
+                                 elite.py (kept sample), report.py (wording), files.py
     optimisation/                Phase 3, empty
     advice/                      pure decisions (Gaps, Rivals, Price alert, captain.py,
                                  bench.py, mini_league.py: the Mini-league state and captain;
@@ -124,7 +124,9 @@ uv run python -m fplbot captain --out Salah --in Saka   # with transfers made si
 uv run python -m fplbot xp --position MID --max-price 7.5
 uv run python -m fplbot xp Haaland Isak --model core
 uv run python -m fplbot rivals --league 501 --all
-uv run python -m fplbot elite --cohort 1k   # 1k, 10k or 100k; about 6 minutes for 300 managers
+uv run python -m fplbot elite               # 1,000 of the top 10k: about 25 minutes, once a Gameweek
+uv run python -m fplbot elite --sample 2000 # adds 1,000 to the Squads kept; 10000 reads every team
+uv run python -m fplbot elite --cohort 1k   # 1k, 10k or 100k
 ```
 
 - **Squads are as of the last deadline.** FPL hides later transfers, so pass each one with
@@ -135,6 +137,12 @@ uv run python -m fplbot elite --cohort 1k   # 1k, 10k or 100k; about 6 minutes f
 - **Kept files:** finished Gameweeks, last season's totals and Elite samples go in
   `.fpl-companion/` (git-ignored, `--data-dir` to move it). `captain` breaks ties with a kept
   Elite sample of the last deadline.
+- **Elite sample:** random ranks of the cohort, 1,000 by default (shares within about 3 points
+  for the top 10k; 2,000 gives 2, the whole cohort leaves no sampling error). Each Squad read
+  is kept with its FPL team ID (no names), and so are the standings pages, so a stopped run
+  resumes and a larger `--sample` only reads the difference. `--refresh` starts again. FPL
+  shows a Gameweek's picks only after its deadline, so every Gameweek needs a new sample. A
+  team on a Free Hit is counted with the Squad before it. Never commit the kept Squads.
 - **Politeness:** one request a second to FPL, as for the bot. Don't run several at once.
 
 ## Commands
