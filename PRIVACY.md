@@ -27,6 +27,9 @@ cleared at the season rollover.
 
 - No raw FPL API responses, and no IDs or picks of the sampled top-ranked managers: only
   aggregated ownership figures.
+  The companion commands are different: run by hand on someone's own computer, `elite` keeps
+  the sampled teams' FPL team IDs and public picks (no names) in a git-ignored directory
+  there, so that a sample can be resumed. Nothing of it reaches the bot's database.
 - No usage telemetry or analytics.
 - Logs identify Members only by an internal number, never by chat ID, team ID or name.
 - Messages from chats that are not Members are ignored and not stored.

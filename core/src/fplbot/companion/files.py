@@ -1,9 +1,12 @@
 """What the companion keeps between runs, in one git-ignored directory: finished Gameweeks' stats
-and last season's totals (they no longer change), and Elite figures (slow to sample). Elite
-figures are aggregates only: no sampled manager is ever written.
+and last season's totals (they no longer change), and the Elite sample (slow to read): its
+figures, and the sampled teams' public Squads by FPL team ID, so that a sample can be resumed and
+enlarged without reading a team twice. No manager's or team's name is written. The directory is
+git-ignored: sampled teams must never be committed.
 """
 
 import json
+from collections.abc import Mapping
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -27,6 +30,26 @@ class DataDir:
         partial = path.with_name(path.name + ".part")  # a stopped run leaves no half file
         partial.write_bytes(body)
         partial.replace(path)
+
+    def lines(self, name: str) -> list[dict[str, Any]]:
+        """The records of a file written by ``append``. A line cut short by a stopped run is
+        skipped."""
+        records: list[dict[str, Any]] = []
+        for line in (self.read(name) or b"").splitlines():
+            try:
+                records.append(json.loads(line))
+            except ValueError:
+                continue
+        return records
+
+    def append(self, name: str, record: Mapping[str, Any]) -> None:
+        path = self._root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("ab") as file:
+            file.write(json.dumps(record, separators=(",", ":")).encode() + b"\n")
+
+    def remove(self, name: str) -> None:
+        (self._root / name).unlink(missing_ok=True)
 
     def elite(self, season: str, gameweek: int, cohort: str) -> EliteFigures | None:
         body = self.read(_elite_name(season, gameweek, cohort))
