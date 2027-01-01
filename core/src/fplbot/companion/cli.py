@@ -1,4 +1,4 @@
-"""``python -m fplbot squad | xp | captain | rivals | elite``: parse, read, print.
+"""``python -m fplbot squad | xp | chances | captain | rivals | elite``: parse, read, print.
 
 The team is ``--team`` or ``FPL_TEAM_ID``. Answers go to stdout, progress and problems to stderr.
 """
@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fplbot.advice.captain import captain_advice, elite_cohort
+from fplbot.advice.chances import Chances, ahead, behind, chances, latest
 from fplbot.advice.gap import Shares, shares_of
 from fplbot.backtest.files import PoliteDownloader
 from fplbot.clock import Clock, SystemClock
@@ -28,7 +29,7 @@ from fplbot.sources.live import FOOTBALL_DATA, HttpxTransport
 from fplbot.sources.polite import PoliteClient, SourceError, Transport
 from fplbot.store.elite import EliteFigures
 
-COMMANDS = ("squad", "xp", "captain", "rivals", "elite")
+COMMANDS = ("squad", "xp", "chances", "captain", "rivals", "elite")
 _TEAM_VARIABLE = "FPL_TEAM_ID"
 
 
@@ -77,6 +78,8 @@ async def run(args: argparse.Namespace, edges: Edges) -> str:
     world = await load_world(fpl, football_data, files, edges.fetch, edges.clock.now(), args.model)
     if args.command == "xp":
         return report.xp_report(world, _chosen(args, world))
+    if args.command == "chances":
+        return _chances(args, world)
     if world.last is None:
         raise CompanionError("No deadline has passed yet this season: no Squad is public.")
     last = world.last.id
@@ -143,6 +146,35 @@ async def _figures(
     return figures
 
 
+def _chances(args: argparse.Namespace, world: World) -> str:
+    """Who is behind and who is ahead of his chances, over the latest Gameweeks asked for."""
+    recorded = sorted({row.gameweek for row in world.stats})
+    if not recorded:
+        raise CompanionError("No Gameweek has finished yet this season: no chances to count.")
+    gameweeks = latest(recorded, None if args.season else args.last)
+    passing = {f.id for f in _passing(args, world)}
+    totals = {f: c for f, c in chances(world.stats, gameweeks).items() if f in passing}
+
+    def top(rows: list[Chances]) -> list[Chances]:
+        return rows[: args.top]
+
+    return report.chances_report(world, gameweeks, top(behind(totals)), top(ahead(totals)))
+
+
+def _passing(args: argparse.Namespace, world: World) -> list[FplFootballer]:
+    """The Footballers that pass the position, club and price filters."""
+    club: str | None = args.club.upper() if args.club else None
+    if club is not None and club not in world.clubs.values():
+        raise CompanionError(f"No club {club}. Clubs: {', '.join(sorted(world.clubs.values()))}.")
+    return [
+        f
+        for f in world.footballers.values()
+        if (args.position is None or f.position == args.position)
+        and (club is None or f.club == club)
+        and (args.max_price is None or f.now_cost <= round(10 * args.max_price))
+    ]
+
+
 def _chosen(args: argparse.Namespace, world: World) -> list[FplFootballer]:
     """The Footballers named, else the best that pass the filters, most xP over the horizon
     first."""
@@ -150,21 +182,12 @@ def _chosen(args: argparse.Namespace, world: World) -> list[FplFootballer]:
     if args.names:
         chosen = {f.id: f for f in (find(name, everyone) for name in args.names)}
         return sorted(chosen.values(), key=lambda f: -world.xp.decayed[f.id])
-    club: str | None = args.club.upper() if args.club else None
-    if club is not None and club not in world.clubs.values():
-        raise CompanionError(f"No club {club}. Clubs: {', '.join(sorted(world.clubs.values()))}.")
-    passing = [
-        f
-        for f in everyone
-        if (args.position is None or f.position == args.position)
-        and (club is None or f.club == club)
-        and (args.max_price is None or f.now_cost <= round(10 * args.max_price))
-    ]
+    passing = _passing(args, world)
     return sorted(passing, key=lambda f: (-world.xp.decayed[f.id], f.id))[: args.top]
 
 
 def _team(args: argparse.Namespace) -> int | None:
-    if args.command == "xp":
+    if args.command in ("xp", "chances"):
         return None
     given: int | None = args.team
     if given is not None:
@@ -202,12 +225,21 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("squad", parents=[common, squad], help="best XI, bench, Chips and news")
     commands.add_parser("captain", parents=[common, squad], help="captain and vice-captain")
-    xp = commands.add_parser("xp", parents=[common], help="expected points, next 5 Gameweeks")
+    filters = argparse.ArgumentParser(add_help=False)
+    filters.add_argument("--position", type=str.upper, choices=("GKP", "DEF", "MID", "FWD"))
+    filters.add_argument("--club", help="short name, e.g. ARS")
+    filters.add_argument("--max-price", type=float, help="in millions, e.g. 7.5")
+    xp = commands.add_parser(
+        "xp", parents=[common, filters], help="expected points, next 5 Gameweeks"
+    )
     xp.add_argument("names", nargs="*", help="names or FPL IDs (default: the best)")
-    xp.add_argument("--position", type=str.upper, choices=("GKP", "DEF", "MID", "FWD"))
-    xp.add_argument("--club", help="short name, e.g. ARS")
-    xp.add_argument("--max-price", type=float, help="in millions, e.g. 7.5")
     xp.add_argument("--top", type=_positive, default=20)
+    luck = commands.add_parser(
+        "chances", parents=[common, filters], help="returns against expected goals and assists"
+    )
+    luck.add_argument("--last", type=_positive, default=6, help="finished Gameweeks counted")
+    luck.add_argument("--season", action="store_true", help="count the whole season instead")
+    luck.add_argument("--top", type=_positive, default=10, help="rows in each list")
     rivals = commands.add_parser("rivals", parents=[common, squad], help="Mini-league Rivals")
     rivals.add_argument("--league", type=_positive, help="default: the first classic one")
     rivals.add_argument("--all", action="store_true", help="the whole table page, not the nearest")

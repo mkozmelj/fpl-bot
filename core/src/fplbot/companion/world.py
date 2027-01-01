@@ -77,6 +77,7 @@ class World:
     fixtures: tuple[FplFixture, ...]
     chips: tuple[ChipWindow, ...]
     xp: XpTable
+    stats: tuple[GameweekStatsIn, ...]  # every finished Gameweek's, per Footballer
     unread_news: frozenset[int]  # Footballers whose news the model could not read
     notes: tuple[str, ...]  # what this run had to do without
 
@@ -150,6 +151,7 @@ async def load_world(
         fixtures=fixtures,
         chips=_chips(bootstrap),
         xp=XP_MODELS[model](snapshot, news.overrides),
+        stats=stats,
         unread_news=frozenset(leftover.footballer_id for leftover in news.leftovers),
         notes=tuple(notes),
     )

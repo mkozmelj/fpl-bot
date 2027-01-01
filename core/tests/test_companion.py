@@ -205,6 +205,37 @@ async def test_xp_lists_the_best_that_pass_the_filters(companion: Companion) -> 
     assert "baseline doesn't look at opponents" in reply
 
 
+async def test_chances_lists_who_is_behind_and_who_is_ahead_of_his_chances(
+    companion: Companion,
+) -> None:
+    bootstrap = recorded("bootstrap-static")
+    stats = recorded("event/10/live")["elements"][0]["stats"]
+    played = {**stats, "minutes": 90, "starts": 1, "total_points": 0}
+    wasteful = {**played, "expected_goals": "0.80", "expected_assists": "0.00"}
+    clinical = {**played, "goals_scored": 1, "expected_goals": "0.20", "expected_assists": "0.00"}
+    special = {212: wasteful, 102: clinical}
+    everyone = {
+        "elements": [
+            {"id": e["id"], "stats": special.get(e["id"], played)} for e in bootstrap["elements"]
+        ]
+    }
+    for gameweek in range(6, 11):
+        companion.fpl.respond(f"event/{gameweek}/live/", fpl_answer(everyone))
+
+    reply = await companion.ask("chances", "--last", "3")
+    assert "GW8 to GW10" in reply
+    behind, ahead = reply.split("Ahead of their chances")
+    assert line_with(behind, "Strikewell").split()[-6:-3] == ["0", "2.4", "-2.4"]
+    assert line_with(ahead, "Fakesson").split()[-6:-3] == ["3", "0.6", "+2.4"]
+    assert "Fakesson" not in behind
+    assert "Strikewell" not in ahead
+
+    season = await companion.ask("chances", "--season", "--position", "fwd")
+    assert "GW6 to GW10" in season
+    assert "-4.0" in line_with(season, "Strikewell")
+    assert "Fakesson" not in season  # a midfielder
+
+
 async def test_xp_of_named_footballers_carries_their_news(companion: Companion) -> None:
     bootstrap = recorded("bootstrap-static")
     news = {102: "Knee injury - Unknown return date", 212: "Personal reasons"}

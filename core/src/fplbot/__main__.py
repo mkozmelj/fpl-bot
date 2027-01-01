@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(
                 "usage: python -m fplbot "
-                "[migrate | backtest | squad | xp | captain | rivals | elite]",
+                "[migrate | backtest | squad | xp | chances | captain | rivals | elite]",
                 file=sys.stderr,
             )
             return 2
