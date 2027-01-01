@@ -139,8 +139,8 @@ Afterwards:
   football-data.co.uk changed the columns every row needs. Missing odds or match xG columns raise
   no error (that signal is just left out), so at a new season's first fetch compare the file's
   header with the names in `core/src/fplbot/sources/football_data.py`.
-- After the next xP run, `/status` shows `xP: last run … · model in use: Baseline`, and `/captain`
-  answers with `xP model: Baseline` in its header.
+- After the next xP run, `/status` shows `xP: last run … · model in use: Core`, and `/captain`
+  answers with `xP model: Core` in its header.
 - Check FPL's newer news fields, which the tests can't (spec 43 asks for this before relying on
   them). On your machine, and without saving the answer into the repo:
 
@@ -200,19 +200,21 @@ Reading the report:
 
 ### Results so far
 
-1 January 2027, default settings, with the `ep_next` public before each deadline: **bar met in
-both seasons**. The model in use has not been changed: that is the switch-over checklist below,
-and the owner's call. Next Gameweek:
+1 January 2027, default settings, with the `ep_next` public before each deadline, after the
+start-rate and substitute changes to expected minutes: **bar met in both seasons**, so Core became
+the model in use. Next Gameweek:
 
 | Season | Deadlines scored | Core MAE | `ep_next` MAE | Core rank correlation | `ep_next` rank correlation |
 |---|---:|---:|---:|---:|---:|
-| 2024/25 (tuning) | 34 of 38 | 1.864 | 2.189 | 0.371 | 0.285 |
-| 2025/26 (check) | 10 of 38 | 1.933 | 2.260 | 0.363 | 0.262 |
+| 2024/25 (tuning) | 34 of 38 | 1.790 | 2.189 | 0.382 | 0.285 |
+| 2025/26 (check) | 10 of 38 | 1.867 | 2.260 | 0.361 | 0.262 |
 
 The Baseline: MAE 2.096 and 2.202, rank correlation 0.315 and 0.289. The Core model's top 30
-picks averaged 4.52 and 4.39 points in the next Gameweek against the Baseline's 4.12 and 3.95,
-and 20.7 and 20.4 over five Gameweeks against 18.7 and 18.7. Read these with the two limits
-above: a week-old `ep_next`, and only 10 deadlines in the check season.
+picks averaged 4.56 and 4.41 points in the next Gameweek against the Baseline's 4.12 and 3.95
+(ahead at 24 of 34 and 7 of 10 deadlines), and 20.6 and 20.4 over five Gameweeks against 18.7 and
+18.7. The evidence is moderate: `ep_next` is a week old, the history has no injury news, the check
+season has only 10 deadlines, and nothing here is from 2026/27. Before the expected-minutes changes
+the same day, Core's MAE was 1.864 and 1.933 and its rank correlation 0.371 and 0.363: bar met too.
 
 2 December 2026, default settings: bar not met in either season. **These figures are
 superseded:** they read each Gameweek's own `ep_next`, which the history recorded after the
@@ -242,8 +244,8 @@ reviewed PR. It is worth running after a change to the model or its settings.
       `uv run python -m fplbot backtest` (from `core/`).
 - [ ] The report says **bar met** for **both** 2024/25 and 2025/26. If either says "not met",
       stop: add the figures under "Results so far" and leave the setting alone.
-- [ ] In `core/src/fplbot/prediction/settings.py`, change `MODEL_IN_USE` from `"baseline"` to
-      `"core"`. The tests choose their own model, so they need no change.
+- [ ] In `core/src/fplbot/prediction/settings.py`, set `MODEL_IN_USE` to `"core"` if it
+      isn't already. The tests choose their own model, so they need no change.
 - [ ] Add the result under "Results so far", open the PR and paste the whole report into its
       description.
 - [ ] Merge once CI passes, and check the deploy as in "Deploys" (`ready sha=<commit>`).

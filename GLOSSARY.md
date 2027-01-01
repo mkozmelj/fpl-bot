@@ -75,11 +75,11 @@ The bot's prediction of the minutes a Footballer will play in a fixture: his cha
 _Avoid_: Projected minutes
 
 **Core model**:
-The bot's own xP model, built from team goals, each Footballer's share of them, Expected minutes and point components. Advice may use it only once a **backtest** on past seasons shows it beats FPL's own expected points.
+The bot's own xP model, built from team goals, each Footballer's share of them, Expected minutes and point components. Advice uses it since it passed the corrected **backtest** on past seasons against FPL's own expected points (evidence moderate).
 _Avoid_: New model, main model
 
 **Baseline**:
-The simple xP model, a blend of FPL's own expected points and recent scores, that advice uses until the Core model passes its backtest. It is also what the Core model is compared with.
+The simple xP model, a blend of FPL's own expected points and recent scores, that advice used until the Core model passed its backtest. It is still computed, as a second opinion and as what the Core model is compared with.
 _Avoid_: Fallback model, FPL model
 
 **Shadow**:

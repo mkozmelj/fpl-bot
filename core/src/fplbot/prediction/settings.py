@@ -13,10 +13,10 @@ from dataclasses import dataclass, field
 from fplbot.prediction.scoring import Position
 from fplbot.prediction.xp_table import ModelName
 
-# The model advice uses (spec 43, "Core or Baseline"). Both are always computed and stored. It
-# ships as the Baseline and moves to "core" only after the backtest bar is met, in an owner's PR
-# that records the backtest result.
-MODEL_IN_USE: ModelName = "baseline"
+# The model advice uses (spec 43, "Core or Baseline"). Both are always computed and stored. "core"
+# since 1 January 2027, when it passed the corrected backtest (evidence moderate: "Results so far"
+# in docs/runbook-secrets.md). Changed only in an owner's PR that records the backtest result.
+MODEL_IN_USE: ModelName = "core"
 
 # Whether Claude-derived Scout overrides (and Members' notes) change advice (spec 43, "Scout
 # overrides"). Off until the shadow comparison shows they beat no overrides on minutes MAE over
