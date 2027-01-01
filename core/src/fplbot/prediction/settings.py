@@ -75,6 +75,9 @@ class XpSettings:
     recent_gameweeks: int = 6  # finished Gameweeks read for starts and minutes
     recent_decay: float = 0.8  # weight of a Gameweek k back is recent_decay**(k-1)
     start_prior_matches: float = 1.0  # pseudo-matches pulling the start rate to its prior
+    # Gameweeks in a row without minutes that make a spell out of the side; once he has played
+    # again, the spell's Gameweeks are left out of the start rate.
+    absence_gameweeks: int = 3
     default_start_rate: float = 0.5  # start-rate prior with no previous season
     season_matches: int = 38  # to turn last season's starts into a start-rate prior
     minutes_if_started: Mapping[Position, float] = field(

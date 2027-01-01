@@ -208,6 +208,34 @@ def test_start_probability_follows_recent_starts_news_and_congestion() -> None:
     assert second.start_probability < first.start_probability
 
 
+def test_a_finished_spell_out_of_the_side_does_not_count_against_starting() -> None:
+    upcoming = [FixtureIn(id=111, gameweek=11, home_club_id=1, away_club_id=2)]
+    players = [FootballerIn(id=i, club_id=1, position="FWD") for i in (7, 8, 9, 10)]
+    table = core_xp(
+        snapshot(
+            players,
+            upcoming,
+            regular_starter(7)
+            # Out for GW5 to GW8 (four Gameweeks), a starter before and since.
+            + regular_starter(8, gameweeks=range(1, 5))
+            + regular_starter(8, gameweeks=range(9, NEXT))
+            # Missed GW7 and GW8 only: too short to be a spell.
+            + regular_starter(9, gameweeks=range(1, 7))
+            + regular_starter(9, gameweeks=range(9, NEXT))
+            # Last played in GW6 and carries no news: he is not being picked.
+            + regular_starter(10, gameweeks=range(1, 7)),
+        ),
+        (),
+    )
+
+    def start(footballer_id: int) -> float:
+        return table.fixtures_of(footballer_id)[0].start_probability
+
+    assert start(8) > start(7) - 0.1  # fewer matches of evidence: nearer the prior
+    assert start(9) < start(8) - 0.1
+    assert start(10) < 0.3
+
+
 def scorer(footballer_id: int, gameweeks: range) -> list[GameweekStatsIn]:
     """1.0 expected goals in each of ``gameweeks``, 90 minutes each time."""
     return [

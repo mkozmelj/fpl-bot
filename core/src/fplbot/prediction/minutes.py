@@ -4,6 +4,9 @@ expected minutes = start probability x expected minutes if started, where the st
 comes from recent starts (shrunk toward last season's start rate), lineup stability at the club,
 fixture congestion and FPL's news (``status`` and ``chance_of_playing_*``). Scout overrides plug
 in here and nowhere else: they replace the start probability and/or minutes if started.
+
+A spell out of the side that has ended (injury, suspension, not yet at the club) says nothing
+about who the manager picks: its Gameweeks are left out of the start rate (``_absences``).
 """
 
 from collections import Counter, defaultdict
@@ -61,6 +64,13 @@ class MinutesModel:
             if row.gameweek < self._next
         }
         window = snapshot.recorded_gameweeks(settings.recent_gameweeks)
+        self._absent = _absences(
+            snapshot.footballers,
+            stats,
+            self._club_fixtures,
+            sorted({gameweek for _, gameweek in stats}),
+            settings.absence_gameweeks,
+        )
         self._roles = {
             f.id: self._role(f, stats, window, snapshot.priors.get(f.id))
             for f in snapshot.footballers
@@ -108,7 +118,7 @@ class MinutesModel:
             played = self._club_fixtures.get((footballer.club_id, gw), 0)
             if row is not None:
                 played = max(played, _starts(row), 1 if row.minutes > 0 else 0)
-            if played == 0:
+            if played == 0 or (footballer.id, gw) in self._absent:
                 continue
             weight = s.recent_decay**k
             matches += weight * played
@@ -189,6 +199,32 @@ def _kickoffs_by_club(fixtures: Iterable[FixtureIn]) -> dict[int, list[datetime]
             kickoffs[fixture.home_club_id].append(fixture.kickoff)
             kickoffs[fixture.away_club_id].append(fixture.kickoff)
     return dict(kickoffs)
+
+
+def _absences(
+    footballers: Iterable[FootballerIn],
+    stats: Mapping[tuple[int, int], GameweekStatsIn],
+    club_fixtures: Mapping[tuple[int, int], int],
+    recorded: Sequence[int],
+    spell: int,
+) -> set[tuple[int, int]]:
+    """The (Footballer, Gameweek) pairs inside a finished spell out of the side: at least
+    ``spell`` Gameweeks in a row in which his club played and he did not, followed by one in
+    which he played. Such a spell is an injury, a suspension or time before he joined, not
+    the manager's choice. A spell still running is kept: if he is injured FPL's news says so,
+    and if he is not, he is simply not being picked."""
+    absent: set[tuple[int, int]] = set()
+    for footballer in footballers:
+        run: list[int] = []
+        for gw in recorded:  # oldest first
+            row = stats.get((footballer.id, gw))
+            if row is not None and row.minutes > 0:
+                if len(run) >= spell:
+                    absent.update((footballer.id, missed) for missed in run)
+                run = []
+            elif club_fixtures.get((footballer.club_id, gw), 0) > 0:
+                run.append(gw)
+    return absent
 
 
 def _lineup_stability(
