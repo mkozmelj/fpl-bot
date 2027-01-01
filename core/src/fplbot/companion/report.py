@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from fplbot.advice.bench import bench_advice
 from fplbot.advice.captain import CaptainAdvice, TieBreak
+from fplbot.advice.chances import Chances
 from fplbot.advice.gap import Backing, Gap, GapLine, Shares, gap
 from fplbot.advice.outlook import Outlook
 from fplbot.clock import UK_ZONE
@@ -156,6 +157,45 @@ def xp_report(world: World, footballers: Sequence[FplFootballer]) -> str:
             "--model core does, but hasn't passed its backtest."
         )
     return "\n".join([*lines, *_news((f.id for f in footballers), world)])
+
+
+def chances_report(
+    world: World, gameweeks: Sequence[int], behind: Sequence[Chances], ahead: Sequence[Chances]
+) -> str:
+    """Who has returned less, and who more, than his chances were worth."""
+    span = f"GW{gameweeks[0]}" if len(gameweeks) == 1 else f"GW{gameweeks[0]} to GW{gameweeks[-1]}"
+    lines = [
+        *header("Chances", world),
+        f"Goals and assists against FPL's expected goals and assists, {span}.",
+    ]
+    lists = (
+        ("Behind their chances (to keep in sight):", behind),
+        ("Ahead of their chances (may not last):", ahead),
+    )
+    for title, rows in lists:
+        lines += [
+            "",
+            title,
+            f"{'':<4}{'':<18}{'club':<5}{'price':>6}{'mins':>6}{'G+A':>5}{'exp':>6}{'diff':>6}"
+            f"{'xP':>6}  next",
+        ]
+        for row in rows:
+            f = world.footballers.get(row.footballer_id)
+            if f is None:  # left FPL's list since
+                continue
+            lines.append(
+                f"{f.position:<4}{f.web_name:<18}{f.club:<5}{money(f.now_cost):>6}"
+                f"{row.minutes:>6}{row.returns:>5}{row.expected:>6.1f}{row.difference:>+6.1f}"
+                f"{world.next_xp(f.id):>6.1f}  {opponents(f, world)}"
+            )
+        if not rows:
+            lines.append("  nobody")
+    lines.append(
+        "A gap says what has happened, not what will: finishing evens out slowly, and xP already"
+        " counts chances (core) or points (baseline). Check minutes and news before buying."
+    )
+    shown = [row.footballer_id for row in (*behind, *ahead)]
+    return "\n".join([*lines, *_news(shown, world)])
 
 
 def captain_report(

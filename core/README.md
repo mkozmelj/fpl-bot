@@ -41,13 +41,14 @@ core/
                                  public before a deadline), ratings.py (team-ratings seam),
                                  walk.py (walk-forward), evaluate.py, advice_grid.py, tune.py,
                                  report.py, cli.py
-    companion/                   `python -m fplbot squad | xp | captain | rivals | elite`: the
+    companion/                   `python -m fplbot squad | xp | chances | captain | rivals | elite`: the
                                  same advice from the command line, without Telegram or a
                                  database (see "Companion commands"): cli.py, world.py (FPL
                                  read into the model's input), squads.py, leagues.py,
                                  elite.py (kept sample), report.py (wording), files.py
     optimisation/                Phase 3, empty
     advice/                      pure decisions (Gaps, Rivals, Price alert, captain.py,
+                                 chances.py: returns against expected goals and assists;
                                  bench.py, mini_league.py: the Mini-league state and captain;
                                  xp_accuracy.py, captain_report.py, scout_report.py: the
                                  owner's reports on the bot's own predictions;
@@ -123,6 +124,7 @@ uv run python -m fplbot squad               # best XI, bench order, Chips left, 
 uv run python -m fplbot captain --out Salah --in Saka   # with transfers made since the deadline
 uv run python -m fplbot xp --position MID --max-price 7.5
 uv run python -m fplbot xp Haaland Isak --model core
+uv run python -m fplbot chances --last 6    # goals and assists against xG and xA; or --season
 uv run python -m fplbot rivals --league 501 --all
 uv run python -m fplbot elite               # 1,000 of the top 10k: about 25 minutes, once a Gameweek
 uv run python -m fplbot elite --sample 2000 # adds 1,000 to the Squads kept; 10000 reads every team
@@ -134,6 +136,9 @@ uv run python -m fplbot elite --cohort 1k   # 1k, 10k or 100k
 - **Models:** `baseline` (the default, the model in use) ignores opponents, so its later
   Gameweeks differ only by blanks, doubles and news. `core` allows for fixtures but hasn't passed
   its backtest.
+- **Chances:** `chances` lists who has returned at least a goal or assist less than FPL's
+  expected goals and assists (of at least 1.5), and who at least one more: the first to keep in
+  sight, the second likely to cool. It takes `xp`'s `--position`, `--club` and `--max-price`.
 - **Kept files:** finished Gameweeks, last season's totals and Elite samples go in
   `.fpl-companion/` (git-ignored, `--data-dir` to move it). `captain` breaks ties with a kept
   Elite sample of the last deadline.

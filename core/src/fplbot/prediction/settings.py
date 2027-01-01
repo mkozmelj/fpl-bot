@@ -75,12 +75,24 @@ class XpSettings:
     recent_gameweeks: int = 6  # finished Gameweeks read for starts and minutes
     recent_decay: float = 0.8  # weight of a Gameweek k back is recent_decay**(k-1)
     start_prior_matches: float = 1.0  # pseudo-matches pulling the start rate to its prior
+    # Gameweeks in a row without minutes that make a spell out of the side; once he has played
+    # again, the spell's Gameweeks are left out of the start rate.
+    absence_gameweeks: int = 3
     default_start_rate: float = 0.5  # start-rate prior with no previous season
     season_matches: int = 38  # to turn last season's starts into a start-rate prior
     minutes_if_started: Mapping[Position, float] = field(
         default_factory=lambda: _by_position(90.0, 84.0, 76.0, 74.0)
     )
     minutes_prior_starts: float = 2.0  # pseudo-starts pulling minutes-if-started to its prior
+    # Off the bench: of the matches he does not start, the share he comes on in (the prior, and
+    # the pseudo-matches pulling his own share toward it), and the minutes that brings (the
+    # prior, and the pseudo-appearances pulling his own toward it).
+    substitute_rate: Mapping[Position, float] = field(
+        default_factory=lambda: _by_position(0.0, 0.2, 0.3, 0.3)
+    )
+    substitute_prior_matches: float = 2.0
+    minutes_if_substitute: float = 20.0
+    substitute_prior_appearances: float = 2.0
     # Start rate times 1 - rotation_strength * (1 - lineup stability), where stability is the
     # share of a club's recent starts taken by its 11 most-used starters.
     rotation_strength: float = 0.5
